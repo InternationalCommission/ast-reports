@@ -52,6 +52,8 @@ export default {
     if (method === "GET" && path === "/project-request-areas") return handleGetProjectRequestAreas(request, env);
     if (method === "POST" && path === "/project-requests") return handleProjectRequestSubmit(request, env);
     if (method === "GET" && path === "/project-requests") return handleGetProjectRequests(request, env);
+    if (method === "GET" && path === "/area-budgets") return handleGetAreaBudgets(request, env, url);
+    if (method === "POST" && path === "/area-budgets") return handleSaveAreaBudget(request, env);
     if (method === "PATCH" && path.match(/^\/project-requests\/[^/]+$/)) {
       return handleReviewProjectRequest(request, env, decodeURIComponent(path.split("/").pop()));
     }
@@ -3709,4 +3711,106 @@ function moneyRow(label, value, bold = false) {
     <td style="padding:7px 4px;color:#555;${bold ? "font-weight:700;" : ""}">${label}</td>
     <td style="padding:7px 4px;font-weight:${bold ? "700" : "600"};text-align:right;">${display}</td>
   </tr>`;
+}
+
+async function getAreaBudgetListIds(env, token) {
+  const listName = env.AREA_BUDGETS_LIST_NAME || "AST Area Budgets";
+  const headers = { Authorization: "Bearer " + token, Accept: "application/json" };
+  const siteUrl = new URL(env.SHAREPOINT_SITE_URL);
+  const site = await graphFetch("https://graph.microsoft.com/v1.0/sites/" + siteUrl.hostname + ":" + siteUrl.pathname, { headers });
+  const lists = await graphFetch("https://graph.microsoft.com/v1.0/sites/" + site.id + "/lists?$select=id,displayName", { headers });
+  const list = (lists.value || []).find(x => x.displayName === listName);
+  if (!list) throw new Error('SharePoint list "' + listName + '" not found. Create it as described in README.md.');
+  return { siteId: site.id, listId: list.id };
+}
+async function loadAllProjectRequestItems(token, ids) {
+  const all = [];
+  let next = "https://graph.microsoft.com/v1.0/sites/" + ids.siteId + "/lists/" + ids.listId + "/items?$expand=fields&$top=200&$orderby=createdDateTime%20desc";
+  while (next) {
+    const page = await graphFetch(next, { headers: { Authorization: "Bearer " + token, Accept: "application/json" } });
+    all.push(...(page.value || [])); next = page["@odata.nextLink"] || null;
+  }
+  return all.map(normalizeProjectRequest);
+}
+async function loadAreaBudgetItems(token, ids) {
+  const all = [];
+  let next = "https://graph.microsoft.com/v1.0/sites/" + ids.siteId + "/lists/" + ids.listId + "/items?$expand=fields&$top=200";
+  while (next) {
+    const page = await graphFetch(next, { headers: { Authorization: "Bearer " + token, Accept: "application/json" } });
+    all.push(...(page.value || [])); next = page["@odata.nextLink"] || null;
+  }
+  return all;
+}
+function approvedRequestAmount(item) {
+  const bag = [item.n2nBudget, item.oaBudget];
+  for (const value of bag) {
+    if (!value || typeof value !== "object") continue;
+    for (const key of ["total", "Total", "totalBudget", "TotalBudget", "n2nFundingTotal", "oaTotal"]) {
+      const amount = Number(value[key]);
+      if (Number.isFinite(amount) && amount >= 0) return amount;
+    }
+  }
+  return 0;
+}
+async function handleGetAreaBudgets(request, env, url) {
+  const auth = await parseAndValidateAzureToken(request, env);
+  if (auth.error) return corsResponse({ error: auth.error }, 401, env);
+  try {
+    const payload = auth.payload, roles = getUserRoles(payload, env), email = getEmailFromPayload(payload);
+    const isAdmin = roles.some(role => ["SuperAdmin", "ReadWrite", "ReadOnly"].includes(role));
+    const vpGroupId = getVpGroupId(env), isVp = Boolean(vpGroupId && (payload.groups || []).includes(vpGroupId));
+    const vpAreas = isVp ? await getVpAreasForEmail(env, email) : [];
+    if (!isAdmin && (!isVp || !vpAreas.length)) return corsResponse({ error: "You are not authorized to view area budgets." }, 403, env);
+    const year = Number(url.searchParams.get("year")) || new Date().getUTCFullYear();
+    if (!Number.isInteger(year) || year < 2000 || year > 2200) return corsResponse({ error: "Choose a valid budget year." }, 400, env);
+    const token = await getAccessToken(env);
+    const requestIds = await getProjectRequestListIds(env, token);
+    const budgetIds = await getAreaBudgetListIds(env, token);
+    const [requests, budgetItems] = await Promise.all([loadAllProjectRequestItems(token, requestIds), loadAreaBudgetItems(token, budgetIds)]);
+    const areas = isAdmin ? Object.keys(await getAreaVpMapping(env, null)) : vpAreas;
+    const allowed = new Set(areas.map(normalizeAreaForAccess));
+    const budgets = {};
+    for (const entry of budgetItems) {
+      const f = entry.fields || {};
+      if (Number(f.AnnualYear) === year && allowed.has(normalizeAreaForAccess(f.Area))) budgets[f.Area] = Number(f.BudgetAmount) || 0;
+    }
+    const approved = requests.filter(item => item.status === "Approved" && allowed.has(normalizeAreaForAccess(item.area)));
+    const results = approved.map(item => {
+      const itemYear = Number(String(item.startDate || item.createdAt || "").slice(0, 4));
+      return { ...item, approvedAmount: approvedRequestAmount(item) };
+    }).filter(item => {
+      const itemYear = Number(String(item.startDate || item.createdAt || "").slice(0, 4));
+      return !itemYear || itemYear === year;
+    });
+    return corsResponse({ year, areas, budgets, requests: results, isVp: !isAdmin && isVp, userArea: !isAdmin && isVp ? areas[0] : null, roles }, 200, env);
+  } catch (err) {
+    console.error("[handleGetAreaBudgets]", err.message);
+    return corsResponse({ error: err.message || "Could not load area budgets." }, 500, env);
+  }
+}
+async function handleSaveAreaBudget(request, env) {
+  const auth = await parseAndValidateAzureToken(request, env);
+  if (auth.error) return corsResponse({ error: auth.error }, 401, env);
+  const roles = getUserRoles(auth.payload, env);
+  if (!roles.some(role => ["SuperAdmin", "ReadWrite"].includes(role))) return corsResponse({ error: "Only ReadWrite users can change area budgets." }, 403, env);
+  try {
+    const body = await request.json(), area = String(body.area || "").trim(), year = Number(body.year), amount = Number(body.amount);
+    if (!area || area.length > 200 || !Number.isInteger(year) || year < 2000 || year > 2200 || !Number.isFinite(amount) || amount < 0 || amount > 1000000000000) {
+      return corsResponse({ error: "Provide a project area, valid year, and non-negative budget amount." }, 400, env);
+    }
+    const token = await getAccessToken(env), ids = await getAreaBudgetListIds(env, token);
+    const items = await loadAreaBudgetItems(token, ids);
+    const existing = items.find(x => Number(x.fields?.AnnualYear) === year && normalizeAreaForAccess(x.fields?.Area) === normalizeAreaForAccess(area));
+    const fields = { Title: year + " - " + area, AnnualYear: year, Area: area, BudgetAmount: amount };
+    const base = "https://graph.microsoft.com/v1.0/sites/" + ids.siteId + "/lists/" + ids.listId + "/items";
+    if (existing) {
+      await graphFetch(base + "/" + encodeURIComponent(existing.id) + "/fields", { method: "PATCH", headers: { Authorization: "Bearer " + token, Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(fields) });
+    } else {
+      await graphFetch(base, { method: "POST", headers: { Authorization: "Bearer " + token, Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ fields }) });
+    }
+    return corsResponse({ ok: true, area, year, amount }, 200, env);
+  } catch (err) {
+    console.error("[handleSaveAreaBudget]", err.message);
+    return corsResponse({ error: err.message || "Could not save area budget." }, 500, env);
+  }
 }

@@ -245,6 +245,25 @@ Host `admin.html` at the same URL you registered as the redirect URI in Step 1b.
 
 ---
 
+## Annual Area Budget Report
+
+The admin dashboard includes an **Area Budgets** report at `area-budget-report.html`. ReadWrite and SuperAdmin users can set an annual budget for each area. The report compares the annual amount with approved project requests, shows the unallocated balance, and can group approved amounts by project, country, or project leader. Request amounts use the monetary `total` stored in `N2NBudgetJson` or `OABudgetJson`; requests are assigned to the year of `StartDate` (or submission year when no start date is present).
+
+### SharePoint budget list
+
+Create a SharePoint list named **AST Area Budgets** on the same site as the project requests list. The Worker uses this list to persist annual budgets. Create these columns with matching internal names:
+
+| Internal name | Type |
+|---|---|
+| `Title` | Single line of text (built in) |
+| `AnnualYear` | Number (0 decimal places) |
+| `Area` | Single line of text |
+| `BudgetAmount` | Currency |
+
+The Worker looks for the list title `AST Area Budgets` by default. Set `AREA_BUDGETS_LIST_NAME` in Worker application settings if you choose another title. The existing Worker app registration needs Graph permissions that allow reading and writing lists on the configured SharePoint site (the existing `Sites.ReadWrite.All` application permission is sufficient).
+
+The report page reuses the SPA redirect URI configured for `admin.html`; no additional redirect URI is required. The Worker enforces budget writes for ReadWrite/SuperAdmin and returns VP data only for the VP's mapped areas.
+
 ## Troubleshooting
 
 | Symptom | Likely Cause |
