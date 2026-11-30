@@ -3743,7 +3743,7 @@ async function loadAreaBudgetItems(token, ids) {
 }
 function budgetNumber(value) {
   if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : 0;
-  const parsed = Number(String(value ?? "").replace(/[,$\\s]/g, ""));
+  const parsed = Number(String(value ?? "").replace(/[,$\s]/g, ""));
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 }
 function approvedRequestAmount(item) {
