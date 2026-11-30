@@ -3754,14 +3754,17 @@ function approvedRequestAmount(item) {
   if (projectType === "N2N" || Object.keys(n2n).length) {
     // Sum both funding sources from the itemized proposal so the chart uses
     // the full project cost rather than only IC's share.
-    if (["materials", "retreatRows", "visitationRows", "discipleshipRows"].some(key => Array.isArray(n2n[key]))) {
+    if (["materials", "retreatRows", "visitationRows", "discipleshipRows"].some(key => n2n[key] && typeof n2n[key] === "object")) {
+      const materialRows = Array.isArray(n2n.materials)
+        ? n2n.materials
+        : (n2n.materials && typeof n2n.materials === "object" ? Object.values(n2n.materials) : []);
       const rows = [
-        ...(Array.isArray(n2n.materials) ? n2n.materials : []),
+        ...materialRows,
         ...(Array.isArray(n2n.retreatRows) ? n2n.retreatRows : []),
         ...(Array.isArray(n2n.visitationRows) ? n2n.visitationRows : []),
         ...(Array.isArray(n2n.discipleshipRows) ? n2n.discipleshipRows : [])
       ];
-      return rows.reduce((sum, row) => sum + budgetNumber(row.churches) + budgetNumber(row.ic), 0);
+      return rows.reduce((sum, row) => sum + budgetNumber(row?.churches) + budgetNumber(row?.ic), 0);
     }
     const pairedTotal = (source, churchKey, icKey) =>
       source[churchKey] !== undefined && source[icKey] !== undefined
