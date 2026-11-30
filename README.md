@@ -247,7 +247,7 @@ Host `admin.html` at the same URL you registered as the redirect URI in Step 1b.
 
 ## Annual Area Budget Report
 
-The admin dashboard includes an **Area Budgets** report at `area-budget-report.html`. ReadWrite and SuperAdmin users can set an annual budget for each area. The report compares the annual amount with approved project requests, shows the unallocated balance, and can group approved amounts by project, country, or project leader. Request amounts use the monetary `total` stored in `N2NBudgetJson` or `OABudgetJson`; requests are assigned to the year of `StartDate` (or submission year when no start date is present).
+The admin dashboard includes an **Area Budgets** report at `area-budget-report.html`. ReadWrite and SuperAdmin users can set an annual budget for each area. The report compares the annual amount with approved project requests, shows the unallocated balance, and can group approved amounts by project, country, or project leader. Request amounts use the full project cost, including church and IC contributions for N2N proposals. The year selector chooses the annual area budget; all currently approved requests are included in the comparison.
 
 ### SharePoint budget list
 
