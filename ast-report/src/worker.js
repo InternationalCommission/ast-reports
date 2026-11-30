@@ -3745,7 +3745,7 @@ function approvedRequestAmount(item) {
   const bag = [item.n2nBudget, item.oaBudget];
   for (const value of bag) {
     if (!value || typeof value !== "object") continue;
-    for (const key of ["total", "Total", "totalBudget", "TotalBudget"]) {
+    for (const key of ["total", "Total", "totalBudget", "TotalBudget", "n2nFundingTotal", "oaTotal"]) {
       const amount = Number(value[key]);
       if (Number.isFinite(amount) && amount >= 0) return amount;
     }
