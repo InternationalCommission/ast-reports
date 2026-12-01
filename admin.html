@@ -538,6 +538,13 @@
     .budget-legend-value { text-align:right; font-weight:600; white-space:nowrap; }
     .budget-legend-sub { color:var(--muted); font-size:10px; margin-top:1px; }
     .budget-summary { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--border); border:1px solid var(--border); border-radius:4px; overflow:hidden; margin-top:11px; }
+    .budget-summary.has-pending { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    .budget-pending-toggle { display:flex; align-items:center; gap:7px; color:var(--navy); font-weight:600; cursor:pointer; min-height:36px; }
+    .budget-controls label.budget-pending-toggle { display:flex; margin-bottom:0; }
+    .budget-pending-toggle input { width:16px; height:16px; accent-color:var(--navy); }
+    .budget-legend-row.pending .budget-swatch { opacity:.35; }
+    .budget-legend-row.pending .budget-legend-name { color:var(--muted); }
+    .budget-pending-notice { flex-basis:100%; margin:0; }
     .budget-metric { background:#fff; padding:8px; }
     .budget-metric small { display:block; color:var(--muted); font-size:10px; }
     .budget-metric strong { display:block; color:var(--navy); font-size:14px; margin-top:3px; }
@@ -993,15 +1000,17 @@
 <main class="budget-view" id="budgetsView" style="display:none;" aria-labelledby="budgetViewTitle">
   <div class="budget-view-inner">
     <div class="budget-intro">
-      <div><h2 id="budgetViewTitle">Area budget report</h2><p>Annual area budgets compared with approved project requests.</p></div>
+      <div><h2 id="budgetViewTitle">Area budget report</h2><p>Annual area budgets compared with approved and pending project requests.</p></div>
       <button class="btn-refresh" id="budgetRefreshBtn" type="button">↻ Refresh</button>
     </div>
     <div class="budget-card">
       <div class="budget-controls">
         <div><label for="budgetYear">Budget year</label><select id="budgetYear"></select></div>
-        <div><label>Group approved spend by</label><div class="budget-groups" role="group" aria-label="Group approved spend by">
+        <div><label>Group chart by</label><div class="budget-groups" role="group" aria-label="Group chart by">
           <button type="button" class="active" data-budget-group="project" aria-pressed="true">Project</button><button type="button" data-budget-group="country" aria-pressed="false">Country</button><button type="button" data-budget-group="leader" aria-pressed="false">Project leader</button>
         </div></div>
+        <label class="budget-pending-toggle"><input id="includePendingBudgets" type="checkbox"> Include pending projects</label>
+        <div class="budget-notice budget-pending-notice" id="pendingBudgetMessage" role="status" hidden></div>
       </div>
       <div class="budget-notice" id="budgetMessage" role="status">Choose Area Budgets to load the report.</div>
       <section id="budgetReport" hidden><div class="budget-grid" id="budgetGrid"></div></section>
@@ -1076,6 +1085,7 @@
     });
     document.getElementById("budgetYear").addEventListener("change", loadAreaBudgets);
     document.getElementById("budgetRefreshBtn").addEventListener("click", loadAreaBudgets);
+    document.getElementById("includePendingBudgets").addEventListener("change", togglePendingAreaBudgets);
     document.querySelectorAll("[data-budget-group]").forEach(button => button.addEventListener("click", () => {
       areaBudgetGroupBy = button.dataset.budgetGroup;
       document.querySelectorAll("[data-budget-group]").forEach(item => {
@@ -2798,6 +2808,9 @@
   let currentDashboardView = "reports"; // "reports" | "requests" | "budgets"
   let areaBudgetData = null;
   let areaBudgetGroupBy = "project";
+  let includePendingAreaBudgets = false;
+  let pendingAreaRequests = null;
+  let pendingAreaRequestsPromise = null;
   let areaBudgetEditingArea = null;
   let areaBudgetLoadSequence = 0;
   let pendingWfAction    = null; // { type, requestId }
@@ -2915,12 +2928,85 @@
       message.textContent = "No project areas are configured for this account.";
       document.getElementById("budgetReport").hidden = areas.length === 0;
       renderAreaBudgets();
+      if (includePendingAreaBudgets && areas.length) refreshPendingAreaRequests();
     } catch (error) {
       if (sequence !== areaBudgetLoadSequence) return;
       message.hidden = false;
       message.classList.add("error");
       message.textContent = error.message || "Could not load area budgets.";
     }
+  }
+
+  function togglePendingAreaBudgets(event) {
+    includePendingAreaBudgets = event.target.checked;
+    const message = document.getElementById("pendingBudgetMessage");
+    if (!includePendingAreaBudgets) {
+      message.hidden = true;
+      message.classList.remove("error");
+      renderAreaBudgets();
+      return;
+    }
+    message.hidden = false;
+    message.classList.remove("error");
+    message.textContent = "Loading pending projects…";
+    loadPendingAreaRequests().then(() => {
+      if (!includePendingAreaBudgets) return;
+      message.hidden = true;
+      renderAreaBudgets();
+    }).catch(error => {
+      includePendingAreaBudgets = false;
+      document.getElementById("includePendingBudgets").checked = false;
+      message.hidden = false;
+      message.classList.add("error");
+      message.textContent = `Pending projects could not be loaded: ${error.message || "Please try again."}`;
+      renderAreaBudgets();
+    });
+  }
+
+  async function loadPendingAreaRequests(force = false) {
+    if (pendingAreaRequestsPromise) return pendingAreaRequestsPromise;
+    if (!force && pendingAreaRequests) return pendingAreaRequests;
+    pendingAreaRequestsPromise = (async () => {
+      const token = await getAccessToken();
+      const response = await fetch(`${WORKER_URL}/project-requests`, { headers: { Authorization: `Bearer ${token}` } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load project requests.");
+      pendingAreaRequests = (data.items || []).filter(request => ["pending", "pending final approval"].includes(String(request.status || "").trim().toLowerCase()));
+      return pendingAreaRequests;
+    })();
+    try {
+      return await pendingAreaRequestsPromise;
+    } finally {
+      pendingAreaRequestsPromise = null;
+    }
+  }
+
+  async function refreshPendingAreaRequests() {
+    const message = document.getElementById("pendingBudgetMessage");
+    try {
+      message.hidden = false;
+      message.classList.remove("error");
+      message.textContent = "Refreshing pending projects…";
+      await loadPendingAreaRequests(true);
+      if (includePendingAreaBudgets) {
+        message.hidden = true;
+        renderAreaBudgets();
+      }
+    } catch (error) {
+      message.hidden = false;
+      message.classList.add("error");
+      message.textContent = `Pending projects could not be refreshed: ${error.message || "Please try again."}`;
+    }
+  }
+
+  function pendingProjectAmount(request) {
+    const n2nBudget = request.n2nBudget || {};
+    if (String(request.projectType || "").trim().toUpperCase() === "N2N" || Object.keys(n2nBudget).length) {
+      return Number(parseN2NBudget(request.n2nBudget, request.requestData)?.total) || 0;
+    }
+    const oaBudget = request.oaBudget || {};
+    const budget = Object.keys(oaBudget).length ? oaBudget : (request.requestData || {});
+    return [budget.oaAndrew, budget.oaLaunch, budget.oaResults].reduce((sum, value) => sum + (Number(value) || 0), 0);
   }
 
   function normalizeBudgetArea(value) {
@@ -2941,7 +3027,7 @@
         ? "M200 200 m -155 0 a155 155 0 1 0 310 0 a155 155 0 1 0 -310 0"
         : `M200 200 L${x1} ${y1} A155 155 0 ${largeArc} 1 ${x2} ${y2} Z`;
       angle = next;
-      return `<path d="${path}" fill="${part.remaining ? "#e9e3d9" : areaBudgetColors[index % areaBudgetColors.length]}" stroke="#fff" stroke-width="2"></path>`;
+      return `<path d="${path}" fill="${part.color || (part.remaining ? "#e9e3d9" : areaBudgetColors[index % areaBudgetColors.length])}" fill-opacity="${part.pending ? ".35" : "1"}" stroke="#fff" stroke-width="2"></path>`;
     }).join("");
   }
 
@@ -2951,23 +3037,33 @@
     const areas = Array.isArray(areaBudgetData.areas) ? areaBudgetData.areas : [];
     document.getElementById("budgetGrid").innerHTML = areas.map(area => {
       const areaRequests = requests.filter(request => normalizeBudgetArea(request.area) === normalizeBudgetArea(area));
-      const grouped = new Map();
-      for (const request of areaRequests) {
+      const approvedGrouped = new Map();
+      const pendingRequests = includePendingAreaBudgets
+        ? (pendingAreaRequests || []).filter(request => normalizeBudgetArea(request.area) === normalizeBudgetArea(area))
+        : [];
+      const pendingGrouped = new Map();
+      const groupRequest = (request, grouped, amount) => {
         const name = areaBudgetGroupBy === "country" ? (request.country || "Unspecified country")
           : areaBudgetGroupBy === "leader" ? (request.leader1Name || "Unspecified leader")
           : (request.requestTitle || "Untitled project");
-        const amount = Number(request.approvedAmount) || 0;
         grouped.set(name, (grouped.get(name) || 0) + amount);
-      }
-      const parts = [...grouped].map(([name, value]) => ({ name, value })).filter(part => part.value > 0).sort((a, b) => b.value - a.value);
-      const spent = parts.reduce((sum, part) => sum + part.value, 0);
+      };
+      for (const request of areaRequests) groupRequest(request, approvedGrouped, Number(request.approvedAmount) || 0);
+      for (const request of pendingRequests) groupRequest(request, pendingGrouped, pendingProjectAmount(request));
+      const categoryNames = [...new Set([...approvedGrouped.keys(), ...pendingGrouped.keys()])].sort((a, b) => a.localeCompare(b));
+      const colorByName = new Map(categoryNames.map((name, index) => [name, areaBudgetColors[index % areaBudgetColors.length]]));
+      const approvedParts = [...approvedGrouped].map(([name, value]) => ({ name, value, color: colorByName.get(name) })).filter(part => part.value > 0).sort((a, b) => b.value - a.value);
+      const pendingParts = [...pendingGrouped].map(([name, value]) => ({ name: `${name} · Pending`, value, color: colorByName.get(name), pending: true })).filter(part => part.value > 0).sort((a, b) => b.value - a.value);
+      const spent = approvedParts.reduce((sum, part) => sum + part.value, 0);
+      const pendingTotal = pendingParts.reduce((sum, part) => sum + part.value, 0);
       const budget = Number(areaBudgetData.budgets?.[area]) || 0;
       const remaining = Math.max(0, budget - spent);
-      if (remaining > 0 || (!parts.length && budget > 0)) parts.push({ name: "Unallocated budget", value: remaining || budget, remaining: true });
+      const parts = [...approvedParts, ...pendingParts];
+      if (remaining > 0 || (!parts.length && budget > 0)) parts.push({ name: "Unallocated budget", value: remaining || budget, remaining: true, color: "#e9e3d9" });
       const total = parts.reduce((sum, part) => sum + part.value, 0);
-      const legend = parts.map((part, index) => `<div class="budget-legend-row"><span class="budget-swatch" style="background:${part.remaining ? "#e9e3d9" : areaBudgetColors[index % areaBudgetColors.length]}"></span><div><div class="budget-legend-name">${escHtml(part.name)}</div><div class="budget-legend-sub">${total ? (100 * part.value / total).toFixed(1) : "0.0"}% of ${areaBudgetMoney(total)}</div></div><div class="budget-legend-value">${areaBudgetMoney(part.value)}</div></div>`).join("") || '<div class="budget-notice">No approved requests or budget recorded yet.</div>';
+      const legend = parts.map(part => `<div class="budget-legend-row${part.pending ? " pending" : ""}"><span class="budget-swatch" style="background:${part.color || (part.remaining ? "#e9e3d9" : "#1a3a5c")}"></span><div><div class="budget-legend-name">${escHtml(part.name)}</div><div class="budget-legend-sub">${total ? (100 * part.value / total).toFixed(1) : "0.0"}% of ${areaBudgetMoney(total)}</div></div><div class="budget-legend-value">${areaBudgetMoney(part.value)}</div></div>`).join("") || '<div class="budget-notice">No approved requests or budget recorded yet.</div>';
       const editButton = canEditAreaBudgets() ? `<button class="budget-edit-btn" type="button" data-edit-area-budget="${escHtml(area)}">✎ Edit budget</button>` : "";
-      return `<article class="budget-area-card"><div class="budget-area-head"><h3>${escHtml(area)}</h3>${editButton}</div><div class="budget-area-layout"><svg class="budget-chart" viewBox="0 0 400 400" role="img" aria-label="${escHtml(area)} budget and approved project breakdown">${areaBudgetPie(parts, total)}</svg><div class="budget-legend">${legend}</div></div><div class="budget-summary"><div class="budget-metric"><small>Annual area budget</small><strong>${areaBudgetMoney(budget)}</strong></div><div class="budget-metric"><small>Approved requests</small><strong>${areaBudgetMoney(spent)}</strong></div><div class="budget-metric"><small>Unallocated</small><strong>${areaBudgetMoney(remaining)}</strong></div></div></article>`;
+      return `<article class="budget-area-card"><div class="budget-area-head"><h3>${escHtml(area)}</h3>${editButton}</div><div class="budget-area-layout"><svg class="budget-chart" viewBox="0 0 400 400" role="img" aria-label="${escHtml(area)} budget, approved and pending project breakdown">${areaBudgetPie(parts, total)}</svg><div class="budget-legend">${legend}</div></div><div class="budget-summary${includePendingAreaBudgets ? " has-pending" : ""}"><div class="budget-metric"><small>Annual area budget</small><strong>${areaBudgetMoney(budget)}</strong></div><div class="budget-metric"><small>Approved requests</small><strong>${areaBudgetMoney(spent)}</strong></div>${includePendingAreaBudgets ? `<div class="budget-metric"><small>Pending requests</small><strong>${areaBudgetMoney(pendingTotal)}</strong></div>` : ""}<div class="budget-metric"><small>Unallocated</small><strong>${areaBudgetMoney(remaining)}</strong></div></div></article>`;
     }).join("");
   }
 
