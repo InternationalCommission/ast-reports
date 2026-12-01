@@ -1077,7 +1077,7 @@
     document.getElementById("budgetYear").addEventListener("change", loadAreaBudgets);
     document.getElementById("budgetRefreshBtn").addEventListener("click", loadAreaBudgets);
     document.querySelectorAll("[data-budget-group]").forEach(button => button.addEventListener("click", () => {
-      budgetGroupBy = button.dataset.budgetGroup;
+      areaBudgetGroupBy = button.dataset.budgetGroup;
       document.querySelectorAll("[data-budget-group]").forEach(item => {
         const active = item === button;
         item.classList.toggle("active", active);
