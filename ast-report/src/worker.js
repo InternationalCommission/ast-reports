@@ -258,75 +258,86 @@ function getFinalApprovalGroupId(env) {
   return env?.FINAL_APPROVAL_GROUP_ID || DEFAULT_FINAL_APPROVAL_GROUP_ID;
 }
 
-async function sendProjectRequestEmail(recipients, subject, htmlContent, env, token) {
+async function sendProjectRequestEmail(recipients, subject, htmlContent, env, token, context = "project-request") {
   const parsed = Array.isArray(recipients) ? recipients : parseMultiEmail(recipients);
+  const testMode = env.TEST_MODE === "true";
+  const actual = testMode ? parseMultiEmail(env.EMAIL_RECIPIENT) : parsed;
+  const logContext = { context, intendedRecipientCount: parsed.length, deliveryRecipientCount: actual.length, testMode };
+
+  if (!env.EMAIL_SENDER) {
+    console.error("[sendProjectRequestEmail] skipped: EMAIL_SENDER is not configured", logContext);
+    return false;
+  }
+  if (!actual.length) {
+    console.error("[sendProjectRequestEmail] skipped: no delivery recipients resolved", logContext);
+    return false;
+  }
+
   const safe = value => String(value || "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-  const actual = env.TEST_MODE === "true" ? parseMultiEmail(env.EMAIL_RECIPIENT) : parsed;
-  if (!env.EMAIL_SENDER || !actual.length) return;
   const intended = parsed.join(", ");
   const mail = {
     message: {
       subject,
       body: {
         contentType: "HTML",
-        content: env.TEST_MODE === "true" ? `<p><b>TEST MODE — intended recipients: ${safe(intended)}</b></p>` + htmlContent : htmlContent
+        content: testMode ? `<p><b>TEST MODE — intended recipients: ${safe(intended)}</b></p>` + htmlContent : htmlContent
       },
       toRecipients: actual.map(address => ({ emailAddress: { address } }))
     },
     saveToSentItems: true
   };
+
+  console.info("[sendProjectRequestEmail] submitting to Graph", logContext);
   const res = await fetch("https://graph.microsoft.com/v1.0/users/" + encodeURIComponent(env.EMAIL_SENDER) + "/sendMail", {
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: JSON.stringify(mail)
   });
   if (!res.ok) {
-    console.error("[sendProjectRequestEmail] sendMail failed (" + res.status + "):", await res.text());
+    let graphErrorCode = null;
+    try { graphErrorCode = (await res.json())?.error?.code || null; } catch {}
+    console.error("[sendProjectRequestEmail] Graph rejected sendMail", { ...logContext, status: res.status, graphErrorCode });
+    return false;
   }
+  console.info("[sendProjectRequestEmail] Graph accepted sendMail", { ...logContext, status: res.status });
+  return true;
 }
 
 async function getGroupMemberEmails(groupId, env, token) {
-  // 1. Try transitive members filtered to users
-  try {
-    const res = await graphFetch("https://graph.microsoft.com/v1.0/groups/" + groupId + "/transitiveMembers/microsoft.graph.user?$select=mail,userPrincipalName", {
-      headers: { Authorization: "Bearer " + token, Accept: "application/json" }
-    });
-    const emails = Array.from(new Set(
-      (res.value || []).map(m => (m.mail || m.userPrincipalName || "").trim()).filter(e => e && e.includes("@"))
-    ));
-    if (emails.length) return emails;
-  } catch (err) {
-    console.warn("[getGroupMemberEmails] transitiveMembers user filter failed, trying standard endpoint:", err.message);
+  const headers = { Authorization: "Bearer " + token, Accept: "application/json" };
+  const endpoints = [
+    ["transitive-users", "https://graph.microsoft.com/v1.0/groups/" + groupId + "/transitiveMembers/microsoft.graph.user?$select=mail,userPrincipalName"],
+    ["transitive-all", "https://graph.microsoft.com/v1.0/groups/" + groupId + "/transitiveMembers?$select=mail,userPrincipalName"],
+    ["direct-users", "https://graph.microsoft.com/v1.0/groups/" + groupId + "/members/microsoft.graph.user?$select=mail,userPrincipalName"]
+  ];
+
+  for (const [source, initialUrl] of endpoints) {
+    try {
+      let next = initialUrl, pageCount = 0;
+      const members = [];
+      while (next) {
+        const page = await graphFetch(next, { headers });
+        members.push(...(page.value || []));
+        next = page["@odata.nextLink"] || null;
+        pageCount++;
+      }
+      const emails = Array.from(new Set(
+        members.map(m => (m.mail || m.userPrincipalName || "").trim()).filter(e => e && e.includes("@"))
+      ));
+      console.info("[getGroupMemberEmails] Graph lookup completed", {
+        groupId, source, pageCount, memberCount: members.length, recipientCount: emails.length
+      });
+      if (emails.length) return emails;
+    } catch (err) {
+      console.warn("[getGroupMemberEmails] Graph lookup failed", { groupId, source, error: err.message });
+    }
   }
 
-  // 2. Fallback to standard transitiveMembers
-  try {
-    const res = await graphFetch("https://graph.microsoft.com/v1.0/groups/" + groupId + "/transitiveMembers?$select=mail,userPrincipalName", {
-      headers: { Authorization: "Bearer " + token, Accept: "application/json" }
-    });
-    const emails = Array.from(new Set(
-      (res.value || []).map(m => (m.mail || m.userPrincipalName || "").trim()).filter(e => e && e.includes("@"))
-    ));
-    if (emails.length) return emails;
-  } catch (err) {
-    console.warn("[getGroupMemberEmails] transitiveMembers failed, trying direct members:", err.message);
-  }
-
-  // 3. Fallback to direct members
-  try {
-    const res = await graphFetch("https://graph.microsoft.com/v1.0/groups/" + groupId + "/members/microsoft.graph.user?$select=mail,userPrincipalName", {
-      headers: { Authorization: "Bearer " + token, Accept: "application/json" }
-    });
-    const emails = Array.from(new Set(
-      (res.value || []).map(m => (m.mail || m.userPrincipalName || "").trim()).filter(e => e && e.includes("@"))
-    ));
-    if (emails.length) return emails;
-  } catch (err) {
-    console.error("[getGroupMemberEmails] Error fetching group members:", err.message);
-  }
-
-  if (env.FINAL_APPROVAL_EMAILS) return parseMultiEmail(env.FINAL_APPROVAL_EMAILS);
-  return [];
+  const fallback = env.FINAL_APPROVAL_EMAILS ? parseMultiEmail(env.FINAL_APPROVAL_EMAILS) : [];
+  console.warn("[getGroupMemberEmails] no member email addresses resolved", {
+    groupId, fallbackConfigured: Boolean(env.FINAL_APPROVAL_EMAILS), fallbackRecipientCount: fallback.length
+  });
+  return fallback;
 }
 
 async function sendWorkflowNotifications(current, newStatus, reviewNotes, reviewerEmail, env, token) {
@@ -338,11 +349,18 @@ async function sendWorkflowNotifications(current, newStatus, reviewNotes, review
   // 1. AST VP approves -> Pending Final Approval
   if (current.status === "Pending" && newStatus === "Pending Final Approval") {
     const finalGroupId = getFinalApprovalGroupId(env);
+    console.info("[workflow-notification] final approval transition matched", {
+      requestId: current.id, fromStatus: current.status, toStatus: newStatus, groupId: finalGroupId
+    });
     const recipients = await getGroupMemberEmails(finalGroupId, env, token);
     if (recipients.length) {
       const subject = `[Project Request: Final Approval Required] ${current.projectType}: ${current.country} — ${current.area}`;
       const body = `<html><body style="font-family:Georgia,serif;color:#1a1a1a"><h2 style="color:#1a3a5c">Project Request Ready for Final Approval</h2><p>AST Area VP <b>${safe(current.astVpName)}</b> has reviewed and approved the following project request. It is now awaiting final approval.</p><table><tr><td><b>Project:</b></td><td>${safe(current.requestTitle)}</td></tr><tr><td><b>Country / Area:</b></td><td>${safe(current.country)} (${safe(current.area)})</td></tr><tr><td><b>Dates:</b></td><td>${safe(current.startDate)} – ${safe(current.endDate)}</td></tr><tr><td><b>Main Leader:</b></td><td>${safe(current.leader1Name)} (${safe(current.leader1Email)})</td></tr></table>${notesHtml}<p><a href="${dashboardLink}" style="background:#1a3a5c;color:#fff;padding:8px 16px;text-decoration:none;border-radius:4px;display:inline-block;margin-top:10px;">Review in Dashboard</a></p></body></html>`;
-      await sendProjectRequestEmail(recipients, subject, body, env, token);
+      await sendProjectRequestEmail(recipients, subject, body, env, token, "final-approval-required");
+    } else {
+      console.error("[workflow-notification] final approval email skipped: recipient list is empty", {
+        requestId: current.id, groupId: finalGroupId
+      });
     }
   }
   // 2. AST VP denies pending changes -> notify submitter
@@ -517,6 +535,10 @@ async function handleReviewProjectRequest(request, env, id) {
 
     // Send notifications if status changed
     if (statusChanged) {
+      console.info("[project-request-review] status transition saved", {
+        requestId: id, fromStatus: current.status, toStatus: newStatus,
+        actorIsAdmin: isAdmin, actorIsVp: isVp, actorIsFinalApprover: isFinalApprover
+      });
       try {
         await sendWorkflowNotifications(current, newStatus, body.reviewNotes, email, env, token);
       } catch (mailErr) {
