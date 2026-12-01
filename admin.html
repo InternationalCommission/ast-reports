@@ -1173,10 +1173,12 @@
     },
   });
 
-  // Restore the intended dashboard URL after MSAL's full-page redirect fallback.
   const authReturnUrlStorageKey = "astAdminAuthReturnUrl";
-  const savedAuthReturnUrl = sessionStorage.getItem(authReturnUrlStorageKey);
-  if (savedAuthReturnUrl) {
+  let pendingRequestDeepLink = null;
+
+  function restoreDashboardReturnUrl() {
+    const savedAuthReturnUrl = sessionStorage.getItem(authReturnUrlStorageKey);
+    if (!savedAuthReturnUrl) return;
     sessionStorage.removeItem(authReturnUrlStorageKey);
     try {
       const returnUrl = new URL(savedAuthReturnUrl, window.location.origin);
@@ -1187,11 +1189,6 @@
       console.warn("[auth] Ignoring invalid saved return URL");
     }
   }
-
-  const startupUrlParams = new URLSearchParams(window.location.search);
-  let pendingRequestDeepLink = startupUrlParams.get("view") === "requests"
-    ? startupUrlParams.get("request")
-    : null;
 
   function showSignInPrompt() {
     document.getElementById("signInBtn").style.display = "";
@@ -1212,6 +1209,13 @@
       showSignInPrompt();
       return;
     }
+
+    // Only replace the URL after MSAL has consumed any redirect response.
+    restoreDashboardReturnUrl();
+    const startupUrlParams = new URLSearchParams(window.location.search);
+    pendingRequestDeepLink = startupUrlParams.get("view") === "requests"
+      ? startupUrlParams.get("request")
+      : null;
 
     const cachedAccounts = msalInstance.getAllAccounts();
     const account = redirectResponse?.account || msalInstance.getActiveAccount() || cachedAccounts[0];
