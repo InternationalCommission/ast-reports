@@ -2809,8 +2809,6 @@
   let areaBudgetData = null;
   let areaBudgetGroupBy = "project";
   let includePendingAreaBudgets = false;
-  let pendingAreaRequests = null;
-  let pendingAreaRequestsPromise = null;
   let areaBudgetEditingArea = null;
   let areaBudgetLoadSequence = 0;
   let pendingWfAction    = null; // { type, requestId }
@@ -2908,13 +2906,16 @@
     const message = document.getElementById("budgetMessage");
     message.hidden = false;
     message.classList.remove("error");
-    message.textContent = "Loading approved project requests…";
+    message.textContent = includePendingAreaBudgets
+      ? "Loading approved and pending project requests…"
+      : "Loading approved project requests…";
     document.getElementById("budgetReport").hidden = true;
 
     try {
       const token = await getAccessToken();
       const year = document.getElementById("budgetYear").value || new Date().getFullYear();
-      const response = await fetch(`${WORKER_URL}/area-budgets?year=${encodeURIComponent(year)}`, {
+      const pendingParam = includePendingAreaBudgets ? "&includePending=true" : "";
+      const response = await fetch(`${WORKER_URL}/area-budgets?year=${encodeURIComponent(year)}${pendingParam}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await response.json();
@@ -2927,13 +2928,22 @@
       message.classList.remove("error");
       message.textContent = "No project areas are configured for this account.";
       document.getElementById("budgetReport").hidden = areas.length === 0;
+      const pendingMessage = document.getElementById("pendingBudgetMessage");
+      pendingMessage.hidden = true;
+      pendingMessage.classList.remove("error");
+      pendingMessage.textContent = "";
       renderAreaBudgets();
-      if (includePendingAreaBudgets && areas.length) refreshPendingAreaRequests();
     } catch (error) {
       if (sequence !== areaBudgetLoadSequence) return;
       message.hidden = false;
       message.classList.add("error");
       message.textContent = error.message || "Could not load area budgets.";
+      if (includePendingAreaBudgets) {
+        const pendingMessage = document.getElementById("pendingBudgetMessage");
+        pendingMessage.hidden = false;
+        pendingMessage.classList.add("error");
+        pendingMessage.textContent = `Pending projects could not be loaded: ${error.message || "Please try again."}`;
+      }
     }
   }
 
@@ -2943,70 +2953,15 @@
     if (!includePendingAreaBudgets) {
       message.hidden = true;
       message.classList.remove("error");
+      message.textContent = "";
+      if (areaBudgetData) areaBudgetData.pendingRequests = [];
       renderAreaBudgets();
       return;
     }
     message.hidden = false;
     message.classList.remove("error");
     message.textContent = "Loading pending projects…";
-    loadPendingAreaRequests().then(() => {
-      if (!includePendingAreaBudgets) return;
-      message.hidden = true;
-      renderAreaBudgets();
-    }).catch(error => {
-      includePendingAreaBudgets = false;
-      document.getElementById("includePendingBudgets").checked = false;
-      message.hidden = false;
-      message.classList.add("error");
-      message.textContent = `Pending projects could not be loaded: ${error.message || "Please try again."}`;
-      renderAreaBudgets();
-    });
-  }
-
-  async function loadPendingAreaRequests(force = false) {
-    if (pendingAreaRequestsPromise) return pendingAreaRequestsPromise;
-    if (!force && pendingAreaRequests) return pendingAreaRequests;
-    pendingAreaRequestsPromise = (async () => {
-      const token = await getAccessToken();
-      const response = await fetch(`${WORKER_URL}/project-requests`, { headers: { Authorization: `Bearer ${token}` } });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not load project requests.");
-      pendingAreaRequests = (data.items || []).filter(request => ["pending", "pending final approval"].includes(String(request.status || "").trim().toLowerCase()));
-      return pendingAreaRequests;
-    })();
-    try {
-      return await pendingAreaRequestsPromise;
-    } finally {
-      pendingAreaRequestsPromise = null;
-    }
-  }
-
-  async function refreshPendingAreaRequests() {
-    const message = document.getElementById("pendingBudgetMessage");
-    try {
-      message.hidden = false;
-      message.classList.remove("error");
-      message.textContent = "Refreshing pending projects…";
-      await loadPendingAreaRequests(true);
-      if (includePendingAreaBudgets) {
-        message.hidden = true;
-        renderAreaBudgets();
-      }
-    } catch (error) {
-      message.hidden = false;
-      message.classList.add("error");
-      message.textContent = `Pending projects could not be refreshed: ${error.message || "Please try again."}`;
-    }
-  }
-
-  function pendingProjectAmount(request) {
-    const n2nBudget = request.n2nBudget || {};
-    if (String(request.projectType || "").trim().toUpperCase() === "N2N" || Object.keys(n2nBudget).length) {
-      return Number(parseN2NBudget(request.n2nBudget, request.requestData)?.total) || 0;
-    }
-    const oaBudget = request.oaBudget || {};
-    const budget = Object.keys(oaBudget).length ? oaBudget : (request.requestData || {});
-    return [budget.oaAndrew, budget.oaLaunch, budget.oaResults].reduce((sum, value) => sum + (Number(value) || 0), 0);
+    loadAreaBudgets();
   }
 
   function normalizeBudgetArea(value) {
@@ -3039,7 +2994,7 @@
       const areaRequests = requests.filter(request => normalizeBudgetArea(request.area) === normalizeBudgetArea(area));
       const approvedGrouped = new Map();
       const pendingRequests = includePendingAreaBudgets
-        ? (pendingAreaRequests || []).filter(request => normalizeBudgetArea(request.area) === normalizeBudgetArea(area))
+        ? (areaBudgetData.pendingRequests || []).filter(request => normalizeBudgetArea(request.area) === normalizeBudgetArea(area))
         : [];
       const pendingGrouped = new Map();
       const groupRequest = (request, grouped, amount) => {
@@ -3049,7 +3004,7 @@
         grouped.set(name, (grouped.get(name) || 0) + amount);
       };
       for (const request of areaRequests) groupRequest(request, approvedGrouped, Number(request.approvedAmount) || 0);
-      for (const request of pendingRequests) groupRequest(request, pendingGrouped, pendingProjectAmount(request));
+      for (const request of pendingRequests) groupRequest(request, pendingGrouped, Number(request.requestedAmount) || 0);
       const categoryNames = [...new Set([...approvedGrouped.keys(), ...pendingGrouped.keys()])].sort((a, b) => a.localeCompare(b));
       const colorByName = new Map(categoryNames.map((name, index) => [name, areaBudgetColors[index % areaBudgetColors.length]]));
       const approvedParts = [...approvedGrouped].map(([name, value]) => ({ name, value, color: colorByName.get(name) })).filter(part => part.value > 0).sort((a, b) => b.value - a.value);
