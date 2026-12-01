@@ -3819,17 +3819,31 @@ async function handleGetAreaBudgets(request, env, url) {
     const payload = auth.payload, roles = getUserRoles(payload, env), email = getEmailFromPayload(payload);
     const hasElevatedAccess = roles.some(role => ["SuperAdmin", "ReadWrite"].includes(role));
     const hasReadOnlyAccess = roles.includes("ReadOnly");
+    const groups = payload.groups || [];
+    const isFinalApprover = groups.includes(getFinalApprovalGroupId(env));
+    const approvalRequestId = String(url.searchParams.get("approvalRequestId") || "");
     const vpGroupId = getVpGroupId(env), isVp = Boolean(vpGroupId && (payload.groups || []).includes(vpGroupId));
     const vpAreas = isVp ? await getVpAreasForEmail(env, email) : [];
     const canViewAllAreas = hasElevatedAccess || (!isVp && hasReadOnlyAccess);
-    if (!canViewAllAreas && (!isVp || !vpAreas.length)) return corsResponse({ error: "You are not authorized to view area budgets." }, 403, env);
+    const canViewVpAreas = isVp && vpAreas.length > 0;
+    if (!canViewAllAreas && !canViewVpAreas && !(isFinalApprover && approvalRequestId)) {
+      return corsResponse({ error: "You are not authorized to view area budgets." }, 403, env);
+    }
     const year = Number(url.searchParams.get("year")) || new Date().getUTCFullYear();
     if (!Number.isInteger(year) || year < 2000 || year > 2200) return corsResponse({ error: "Choose a valid budget year." }, 400, env);
     const token = await getAccessToken(env);
     const requestIds = await getProjectRequestListIds(env, token);
     const budgetIds = await getAreaBudgetListIds(env, token);
     const [requests, budgetItems] = await Promise.all([loadAllProjectRequestItems(token, requestIds), loadAreaBudgetItems(token, budgetIds)]);
-    const areas = canViewAllAreas ? Object.keys(await getAreaVpMapping(env, null)) : vpAreas;
+    const approvalCheckRequest = isFinalApprover && approvalRequestId
+      ? requests.find(item => String(item.id) === approvalRequestId && ["Pending Final Approval", "Approved"].includes(item.status))
+      : null;
+    if (!canViewAllAreas && !canViewVpAreas && !approvalCheckRequest) {
+      return corsResponse({ error: "You are not authorized to view this request's area budget." }, 403, env);
+    }
+    const areas = canViewAllAreas
+      ? Object.keys(await getAreaVpMapping(env, null))
+      : (approvalCheckRequest ? [approvalCheckRequest.area] : vpAreas);
     const allowed = new Set(areas.map(normalizeAreaForAccess));
     const budgets = {};
     for (const entry of budgetItems) {

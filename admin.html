@@ -217,6 +217,15 @@
     }
     .report-header .rh-actions { display: flex; gap: 8px; margin-bottom: 12px; }
     .report-header .rh-title { font-family: 'Playfair Display', serif; font-size: 24px; color: #fff; margin-bottom: 6px; }
+    .request-title-row { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; }
+    .request-title-row .rh-title { min-width:0; overflow-wrap:anywhere; }
+    .request-ic-cost { flex:0 0 auto; text-align:right; color:#fff; padding-top:1px; }
+    .request-ic-cost-label { display:block; color:#d7e2ed; font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; margin-bottom:3px; }
+    .request-ic-cost-value { display:block; color:#fff; font-size:30px; font-weight:700; line-height:1.1; white-space:nowrap; }
+    .request-budget-warning { display:flex; align-items:center; gap:10px; margin:0 0 24px; padding:14px 18px; border:1px solid #efb8b5; border-left:4px solid #bd4141; border-radius:4px; background:#fde9e7; color:#762b2b; font-size:15px; font-weight:700; line-height:1.45; }
+    .request-budget-warning .warning-icon { flex:none; font-size:21px; }
+    .request-budget-warning[hidden] { display:none !important; }
+    @media (max-width:560px) { .request-title-row { gap:8px; flex-direction:column; } .request-ic-cost { text-align:left; } .request-ic-cost-value { font-size:26px; } }
     .report-header .rh-meta  { color: #a8c4e0; font-size: 14px; }
     .report-header .rh-coordinator { margin-top: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .report-header .rh-coordinator span { background: rgba(255,255,255,.1); border-radius: 20px; padding: 4px 12px; font-size: 13px; color: rgba(255,255,255,.85); }
@@ -2811,6 +2820,8 @@
   let includePendingAreaBudgets = false;
   let areaBudgetEditingArea = null;
   let areaBudgetLoadSequence = 0;
+  const requestBudgetContextCache = new Map();
+  const requestBudgetContextPromises = new Map();
   let pendingWfAction    = null; // { type, requestId }
 
   // ── Status helpers ─────────────────────────────────────────────────────
@@ -3355,6 +3366,73 @@
     };
   }
 
+  function projectRequestIcCost(request) {
+    const projectType = String(request.projectType || request.requestData?.projectType || "").trim().toUpperCase();
+    const n2nBudget = request.n2nBudget || {};
+    if (projectType === "N2N" || Object.keys(n2nBudget).length) {
+      const parsed = parseN2NBudget(n2nBudget, request.requestData || request.N2NBudgetJson);
+      return Number(parsed?.totals?.totalIc) || 0;
+    }
+
+    const oaBudget = request.oaBudget || {};
+    const source = Object.keys(oaBudget).length ? oaBudget : (request.requestData || {});
+    return [source.oaAndrew, source.oaLaunch, source.oaResults]
+      .reduce((sum, value) => sum + (Number(value) || 0), 0);
+  }
+
+  function isFinalApprovalUser() {
+    return (currentAccount?.idTokenClaims?.groups || []).includes(GROUP_IDS.FinalApproval);
+  }
+
+  async function getRequestBudgetContext(request) {
+    const year = new Date().getFullYear();
+    const useRequestScope = isFinalApprovalUser();
+    const key = `${year}:${useRequestScope ? normalizeBudgetArea(request.area) : "all"}`;
+    const cached = requestBudgetContextCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached.data;
+    if (requestBudgetContextPromises.has(key)) return requestBudgetContextPromises.get(key);
+
+    const pending = (async () => {
+      const token = await getAccessToken();
+      const params = new URLSearchParams({ year: String(year) });
+      if (useRequestScope) params.set("approvalRequestId", request.id);
+      const response = await fetch(`${WORKER_URL}/area-budgets?${params}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load area budget information.");
+      requestBudgetContextCache.set(key, { data, expiresAt: Date.now() + 60_000 });
+      return data;
+    })();
+    requestBudgetContextPromises.set(key, pending);
+    try {
+      return await pending;
+    } finally {
+      requestBudgetContextPromises.delete(key);
+    }
+  }
+
+  async function updateRequestBudgetWarning(request, proposedIcCost) {
+    if (!["Pending", "Pending Final Approval"].includes(request.status) || !request.area) return;
+    try {
+      const budgetData = await getRequestBudgetContext(request);
+      const warning = document.getElementById("requestBudgetWarning");
+      if (!warning || activeRequestId !== request.id) return;
+
+      const entry = Object.entries(budgetData.budgets || {}).find(([area]) => normalizeBudgetArea(area) === normalizeBudgetArea(request.area));
+      if (!entry) return;
+      const areaBudget = Number(entry[1]);
+      if (!Number.isFinite(areaBudget)) return;
+
+      const approvedIcCost = (budgetData.requests || [])
+        .filter(item => String(item.status || "").trim() === "Approved" && normalizeBudgetArea(item.area) === normalizeBudgetArea(request.area))
+        .reduce((sum, item) => sum + projectRequestIcCost(item), 0);
+      warning.hidden = approvedIcCost + proposedIcCost <= areaBudget;
+    } catch (error) {
+      console.warn("[area budget check] Could not determine whether this request exceeds its area budget:", error.message);
+    }
+  }
+
   // ── Build workflow actions & notices ─────────────────────────────────
   function buildWorkflowActions(r) {
     const role = getEffectiveRole();
@@ -3432,6 +3510,7 @@
 
     // Build detail HTML
     const dateRange = r.startDate ? `${fmt(r.startDate)}${r.endDate ? " – " + fmt(r.endDate) : ""}` : "—";
+    const totalIcCost = projectRequestIcCost(r);
 
     // Itemized Budget tables (formatted exactly like Project Reports finance table)
     let budgetHtml = "";
@@ -3711,7 +3790,13 @@
           <div style="font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:#a8c4e0;font-weight:600;margin-bottom:6px;">
             ${escHtml(r.projectType)} Project Request
           </div>
-          <div class="rh-title">${escHtml(r.requestTitle || "Untitled Request")}</div>
+          <div class="request-title-row">
+            <div class="rh-title">${escHtml(r.requestTitle || "Untitled Request")}</div>
+            <div class="request-ic-cost" aria-label="Total IC cost">
+              <span class="request-ic-cost-label">Total IC cost</span>
+              <strong class="request-ic-cost-value">${money(totalIcCost) || "USD $0.00"}</strong>
+            </div>
+          </div>
           <div class="rh-meta">
             ${escHtml(r.country)} &nbsp;·&nbsp; ${escHtml(r.area)} &nbsp;·&nbsp; ${dateRange}
             ${r.createdAt ? ` &nbsp;·&nbsp; Submitted ${fmt(r.createdAt)}` : ""}
@@ -3726,6 +3811,10 @@
       </div>
 
       <div class="report-body">
+        <div class="request-budget-warning" id="requestBudgetWarning" role="alert" hidden>
+          <span class="warning-icon" aria-hidden="true">⚠️</span>
+          <span>Approving this project will cause the area to be over budget!</span>
+        </div>
         ${noticeHtml}
 
         <div class="section-title">1 — Project Overview</div>
@@ -3800,6 +3889,7 @@
         ${reviewHtml}
       </div>
     `;
+    updateRequestBudgetWarning(r, totalIcCost);
   };
 
   // ── Get effective role for live mode ───────────────────────────────────
@@ -3935,6 +4025,8 @@
       }
     }
 
+    requestBudgetContextCache.clear();
+    requestBudgetContextPromises.clear();
     closeWfActionModal();
     updateRequestCounts();
     renderProjectRequestsList();
@@ -4562,6 +4654,8 @@
     }
 
     const savedId = activeBudgetRequestId;
+    requestBudgetContextCache.clear();
+    requestBudgetContextPromises.clear();
     closeWfBudgetModal();
     renderProjectRequestsList();
     showProjectRequest(savedId);
