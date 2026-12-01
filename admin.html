@@ -507,6 +507,57 @@
       font-weight: 700;
       box-shadow: 0 2px 8px rgba(0,0,0,.25);
     }
+    .view-switcher { display: inline-flex; gap: 5px; padding: 3px; border: 1px solid rgba(255,255,255,.25); border-radius: 22px; background: rgba(0,0,0,.12); }
+    .view-switcher .btn-view-toggle { border-color: transparent; background: transparent; padding: 6px 11px; }
+    .view-switcher .btn-view-toggle:hover { background: rgba(255,255,255,.12); transform: none; }
+    .view-switcher .btn-view-toggle.active { background: var(--gold); color: var(--navy); border-color: var(--gold); }
+    .budget-view { flex: 1; min-height: 0; overflow-y: auto; background: var(--paper); padding: 28px 32px; }
+    .budget-view-inner { max-width: 1200px; margin: 0 auto; }
+    .budget-intro { display:flex; align-items:end; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:18px; }
+    .budget-intro h2 { font:700 25px 'Playfair Display',serif; color:var(--navy); margin-bottom:5px; }
+    .budget-intro p { color:var(--muted); }
+    .budget-card { background:#fff; border:1px solid var(--border); border-radius:6px; padding:20px; box-shadow:0 3px 14px rgba(26,58,92,.04); }
+    .budget-controls { display:flex; align-items:end; gap:14px; flex-wrap:wrap; margin-bottom:16px; }
+    .budget-controls label { display:block; color:var(--navy); font-weight:600; margin-bottom:5px; }
+    .budget-controls select { font:inherit; padding:8px 10px; border:1px solid var(--border); border-radius:4px; background:#fff; color:var(--ink); }
+    .budget-groups { display:flex; gap:5px; flex-wrap:wrap; }
+    .budget-groups button { border:1px solid var(--border); background:var(--cream); padding:7px 10px; border-radius:4px; color:var(--navy); font:inherit; cursor:pointer; }
+    .budget-groups button.active { background:var(--navy); color:#fff; border-color:var(--navy); }
+    .budget-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+    .budget-area-card { min-width:0; border:1px solid var(--border); border-radius:5px; padding:15px; background:#fff; }
+    .budget-area-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; padding-bottom:9px; border-bottom:2px solid var(--gold); }
+    .budget-area-head h3 { font:700 18px 'Playfair Display',serif; color:var(--navy); }
+    .budget-edit-btn { flex-shrink:0; border:1px solid var(--navy); border-radius:4px; background:var(--cream); color:var(--navy); font:600 12px 'Source Serif 4',Georgia,serif; padding:6px 9px; cursor:pointer; }
+    .budget-edit-btn:hover { background:var(--navy); color:#fff; }
+    .budget-area-layout { display:grid; grid-template-columns:minmax(120px,1fr) minmax(130px,1fr); gap:10px; align-items:center; }
+    .budget-chart { display:block; width:100%; max-width:230px; margin:auto; aspect-ratio:1; }
+    .budget-legend { display:grid; gap:6px; min-width:0; }
+    .budget-legend-row { display:grid; grid-template-columns:10px minmax(0,1fr) auto; gap:6px; align-items:center; padding-bottom:6px; border-bottom:1px solid #f0ece6; font-size:12px; }
+    .budget-swatch { width:10px; height:10px; border-radius:2px; }
+    .budget-legend-name { color:var(--navy); font-weight:600; overflow-wrap:anywhere; }
+    .budget-legend-value { text-align:right; font-weight:600; white-space:nowrap; }
+    .budget-legend-sub { color:var(--muted); font-size:10px; margin-top:1px; }
+    .budget-summary { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--border); border:1px solid var(--border); border-radius:4px; overflow:hidden; margin-top:11px; }
+    .budget-metric { background:#fff; padding:8px; }
+    .budget-metric small { display:block; color:var(--muted); font-size:10px; }
+    .budget-metric strong { display:block; color:var(--navy); font-size:14px; margin-top:3px; }
+    .budget-notice { padding:12px 14px; background:#fff; border-left:3px solid var(--gold); color:var(--muted); margin:12px 0; }
+    .budget-notice.error { border-color:var(--red); color:var(--red); }
+    .budget-modal { position:fixed; inset:0; z-index:100; background:rgba(0,0,0,.55); display:grid; place-items:center; padding:16px; }
+    .budget-modal[hidden] { display:none; }
+    .budget-modal-card { width:min(440px,100%); background:var(--cream); border-radius:6px; box-shadow:0 18px 60px rgba(0,0,0,.3); overflow:hidden; }
+    .budget-modal-head { display:flex; align-items:center; justify-content:space-between; padding:15px 19px; background:var(--navy); color:#fff; }
+    .budget-modal-head h3 { font:700 18px 'Playfair Display',serif; }
+    .budget-modal-head button { border:0; background:none; color:#fff; font-size:24px; cursor:pointer; }
+    .budget-modal-body { padding:20px; }
+    .budget-modal-body p { color:var(--muted); margin-bottom:12px; }
+    .budget-modal-body label { display:block; color:var(--navy); font-weight:600; margin-bottom:5px; }
+    .budget-modal-body input { width:100%; font:inherit; padding:9px 10px; border:1px solid var(--border); border-radius:4px; }
+    .budget-modal-actions { display:flex; justify-content:flex-end; gap:8px; padding:0 20px 20px; }
+    .budget-modal-actions button { padding:9px 14px; border:1px solid var(--border); border-radius:4px; background:#fff; color:var(--navy); font:inherit; cursor:pointer; }
+    .budget-modal-actions .primary { border-color:var(--navy); background:var(--navy); color:#fff; }
+    @media(max-width:760px) { .view-switcher { max-width:100%; overflow-x:auto; } .view-switcher .btn-view-toggle { white-space:nowrap; padding:6px 9px; } .budget-view { padding:20px 14px; } .budget-grid { grid-template-columns:1fr; } }
+    @media(max-width:440px) { .budget-area-layout { grid-template-columns:1fr; } .budget-chart { max-width:250px; } .budget-summary { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 
     /* ── Requests Filter Bar ── */
     .req-filter-bar {
@@ -818,10 +869,11 @@
     <span class="report-count" id="reportCount"></span>
   </div>
   <div class="topbar-actions">
-    <button class="btn-view-toggle" id="viewToggleBtn" onclick="toggleDashboardView()">
-      <span id="viewToggleIcon">📋</span> <span id="viewToggleText">Project Requests</span>
-    </button>
-    <a class="btn-refresh" href="area-budget-report.html" style="text-decoration:none;">📊 Area Budgets</a>
+    <div class="view-switcher" role="group" aria-label="Admin views">
+      <button class="btn-view-toggle active" type="button" data-dashboard-view="reports" aria-pressed="true">📄 Reports</button>
+      <button class="btn-view-toggle" type="button" data-dashboard-view="requests" aria-pressed="false">📋 Project Requests</button>
+      <button class="btn-view-toggle" type="button" data-dashboard-view="budgets" aria-pressed="false">📊 Area Budgets</button>
+    </div>
     <button class="btn-refresh" id="refreshBtn">↻ Refresh</button>
     <button class="btn-simulate" id="simulateBtn" style="display:none;">👤 Simulate</button>
     <button class="btn-simulate" id="clearSimulateBtn" style="display:none;" onclick="clearSimulation()">👤 Clear</button>
@@ -937,6 +989,32 @@
   </div>
 </div>
 
+<!-- ── App body (Area Budgets View) ── -->
+<main class="budget-view" id="budgetsView" style="display:none;" aria-labelledby="budgetViewTitle">
+  <div class="budget-view-inner">
+    <div class="budget-intro">
+      <div><h2 id="budgetViewTitle">Area budget report</h2><p>Annual area budgets compared with approved project requests.</p></div>
+      <button class="btn-refresh" id="budgetRefreshBtn" type="button">↻ Refresh</button>
+    </div>
+    <div class="budget-card">
+      <div class="budget-controls">
+        <div><label for="budgetYear">Budget year</label><select id="budgetYear"></select></div>
+        <div><label>Group approved spend by</label><div class="budget-groups" role="group" aria-label="Group approved spend by">
+          <button type="button" class="active" data-budget-group="project" aria-pressed="true">Project</button><button type="button" data-budget-group="country" aria-pressed="false">Country</button><button type="button" data-budget-group="leader" aria-pressed="false">Project leader</button>
+        </div></div>
+      </div>
+      <div class="budget-notice" id="budgetMessage" role="status">Choose Area Budgets to load the report.</div>
+      <section id="budgetReport" hidden><div class="budget-grid" id="budgetGrid"></div></section>
+    </div>
+  </div>
+</main>
+<div class="budget-modal" id="budgetModal" hidden role="dialog" aria-modal="true" aria-labelledby="budgetModalTitle">
+  <div class="budget-modal-card"><div class="budget-modal-head"><h3 id="budgetModalTitle">Edit annual area budget</h3><button type="button" id="budgetModalClose" aria-label="Close">&times;</button></div>
+    <div class="budget-modal-body"><p id="budgetModalAreaYear"></p><label for="budgetAmount">Annual area budget (USD)</label><input id="budgetAmount" type="number" min="0" step="0.01" placeholder="0.00"><p class="budget-notice" id="budgetSaveNote" role="status" hidden></p></div>
+    <div class="budget-modal-actions"><button type="button" id="budgetCancelBtn">Cancel</button><button type="button" class="primary" id="budgetSaveBtn">Save budget</button></div>
+  </div>
+</div>
+
 <script>
   // ── Photo lightbox (global) ─────────────────────────────────────────────────
   window.photoViewer = {
@@ -986,10 +1064,40 @@
     // ── Wire up all event listeners ───────────────────────────────────────
     document.getElementById("signInBtn").addEventListener("click",  () => signIn());
     document.getElementById("signOutBtn").addEventListener("click", () => signOut());
-    document.getElementById("refreshBtn").addEventListener("click", () => loadReports());
+    document.getElementById("refreshBtn").addEventListener("click", () => refreshCurrentView());
     document.getElementById("loadMoreBtn").addEventListener("click",() => loadMore());
     document.getElementById("searchInput").addEventListener("input",() => filterReports());
     document.getElementById("translateBtn").addEventListener("click",() => window.toggleTranslation());
+    initializeAreaBudgetView();
+    document.querySelectorAll("[data-dashboard-view]").forEach(button => button.addEventListener("click", () => toggleDashboardView(button.dataset.dashboardView)));
+    window.addEventListener("popstate", () => {
+      const requestedView = new URLSearchParams(window.location.search).get("view");
+      toggleDashboardView(["requests", "budgets"].includes(requestedView) ? requestedView : "reports", { history: false });
+    });
+    document.getElementById("budgetYear").addEventListener("change", loadAreaBudgets);
+    document.getElementById("budgetRefreshBtn").addEventListener("click", loadAreaBudgets);
+    document.querySelectorAll("[data-budget-group]").forEach(button => button.addEventListener("click", () => {
+      areaBudgetGroupBy = button.dataset.budgetGroup;
+      document.querySelectorAll("[data-budget-group]").forEach(item => {
+        const active = item === button;
+        item.classList.toggle("active", active);
+        item.setAttribute("aria-pressed", String(active));
+      });
+      renderAreaBudgets();
+    }));
+    document.getElementById("budgetGrid").addEventListener("click", event => {
+      const button = event.target.closest("[data-edit-area-budget]");
+      if (button) openAreaBudgetModal(button.dataset.editAreaBudget);
+    });
+    document.getElementById("budgetSaveBtn").addEventListener("click", saveAreaBudget);
+    document.getElementById("budgetCancelBtn").addEventListener("click", closeAreaBudgetModal);
+    document.getElementById("budgetModalClose").addEventListener("click", closeAreaBudgetModal);
+    document.getElementById("budgetModal").addEventListener("click", event => {
+      if (event.target.id === "budgetModal") closeAreaBudgetModal();
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") closeAreaBudgetModal();
+    });
 
   // ── Configuration — update these three values ─────────────────────────────
   const WORKER_URL      = "https://ast-report.alex-wascomb.workers.dev";
@@ -1175,6 +1283,7 @@
 
   const authReturnUrlStorageKey = "astAdminAuthReturnUrl";
   let pendingRequestDeepLink = null;
+  let initialDashboardView = "reports";
 
   function restoreDashboardReturnUrl() {
     const savedAuthReturnUrl = sessionStorage.getItem(authReturnUrlStorageKey);
@@ -1213,6 +1322,7 @@
     // Only replace the URL after MSAL has consumed any redirect response.
     restoreDashboardReturnUrl();
     const startupUrlParams = new URLSearchParams(window.location.search);
+    initialDashboardView = ["requests", "budgets"].includes(startupUrlParams.get("view")) ? startupUrlParams.get("view") : "reports";
     pendingRequestDeepLink = startupUrlParams.get("view") === "requests"
       ? startupUrlParams.get("request")
       : null;
@@ -1678,12 +1788,7 @@
     document.getElementById("newReportBtn").style.display = "inline-block";
 
     // Honor request email links; ordinary sign-ins still open the reports view.
-    if (pendingRequestDeepLink) {
-      toggleDashboardView("requests");
-    } else {
-      toggleDashboardView("reports");
-      loadReports();
-    }
+    toggleDashboardView(initialDashboardView, { history: false, forceLoad: true });
   }
 
   function showAuthError(err) {
@@ -2690,7 +2795,11 @@
   let allProjectRequests = [];
   let filteredRequests   = [];
   let activeRequestId    = null;
-  let currentRequestView = "reports"; // "reports" | "requests"
+  let currentDashboardView = "reports"; // "reports" | "requests" | "budgets"
+  let areaBudgetData = null;
+  let areaBudgetGroupBy = "project";
+  let areaBudgetEditingArea = null;
+  let areaBudgetLoadSequence = 0;
   let pendingWfAction    = null; // { type, requestId }
 
   // ── Status helpers ─────────────────────────────────────────────────────
@@ -2718,50 +2827,200 @@
   }
 
   // ── View toggle ────────────────────────────────────────────────────────
-  window.toggleDashboardView = function(targetView) {
-    const target = targetView || (currentRequestView === "reports" ? "requests" : "reports");
-    const reportsEl  = document.getElementById("reportsView");
-    const requestsEl = document.getElementById("requestsView");
-    const toggleBtn  = document.getElementById("viewToggleBtn");
-    const toggleIcon = document.getElementById("viewToggleIcon");
-    const toggleText = document.getElementById("viewToggleText");
-    const topbarH1   = document.querySelector(".topbar-top h1");
-    const countEl    = document.getElementById("reportCount");
+  window.toggleDashboardView = function(targetView, options = {}) {
+    const validViews = ["reports", "requests", "budgets"];
+    const target = validViews.includes(targetView) ? targetView : "reports";
+    const previous = currentDashboardView;
+    const changed = previous !== target;
+    const titleByView = { reports: "IC Project Reports", requests: "IC Project Requests", budgets: "IC Area Budgets" };
 
-    if (target === "requests") {
-      reportsEl.style.display  = "none";
-      requestsEl.style.display = "flex";
-      toggleIcon.textContent = "📊";
-      toggleText.textContent = "Project Reports";
-      toggleBtn.classList.add("active");
-      if (topbarH1) topbarH1.textContent = "IC Project Requests";
-      if (countEl) countEl.textContent = "";
-      document.title = "IC Project Requests";
-      currentRequestView = "requests";
+    document.getElementById("reportsView").style.display = target === "reports" ? "flex" : "none";
+    document.getElementById("requestsView").style.display = target === "requests" ? "flex" : "none";
+    document.getElementById("budgetsView").style.display = target === "budgets" ? "block" : "none";
+    document.querySelectorAll("[data-dashboard-view]").forEach(button => {
+      const active = button.dataset.dashboardView === target;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
 
-      // Update URL
-      const url = new URL(window.location);
-      url.searchParams.set("view", "requests");
-      history.replaceState(null, "", url);
+    const topbarH1 = document.querySelector(".topbar-top h1");
+    if (topbarH1) topbarH1.textContent = titleByView[target];
+    if (target !== "reports") document.getElementById("reportCount").textContent = "";
+    document.title = `${titleByView[target]} — Admin`;
+    currentDashboardView = target;
 
-      // Load data
-      loadProjectRequests();
-    } else {
-      reportsEl.style.display  = "flex";
-      requestsEl.style.display = "none";
-      toggleIcon.textContent = "📋";
-      toggleText.textContent = "Project Requests";
-      toggleBtn.classList.remove("active");
-      if (topbarH1) topbarH1.textContent = "IC Project Reports";
-      document.title = "IC Project Reports";
-      currentRequestView = "reports";
-
-      const url = new URL(window.location);
+    const url = new URL(window.location.href);
+    if (target === "reports") {
       url.searchParams.delete("view");
       url.searchParams.delete("request");
-      history.replaceState(null, "", url);
+    } else {
+      url.searchParams.set("view", target);
+      if (target !== "requests") url.searchParams.delete("request");
+    }
+    if (options.history !== false && changed) history.pushState({ view: target }, "", url);
+    else if (options.history === false) history.replaceState({ view: target }, "", url);
+
+    if (!currentAccount) return;
+    if (changed || options.forceLoad) {
+      if (target === "reports") loadReports();
+      else if (target === "requests") loadProjectRequests();
+      else loadAreaBudgets();
     }
   };
+
+  function refreshCurrentView() {
+    if (currentDashboardView === "reports") loadReports();
+    else if (currentDashboardView === "requests") loadProjectRequests();
+    else loadAreaBudgets();
+  }
+
+  const areaBudgetColors = ["#1a3a5c", "#c8a96e", "#2a6b3c", "#9b2335", "#557c9f", "#b87550", "#547f78", "#8b6b91", "#b29a52", "#596b7c", "#8b765e", "#73945b"];
+  const areaBudgetMoney = value => new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(value) || 0);
+
+  function initializeAreaBudgetView() {
+    const select = document.getElementById("budgetYear");
+    const year = new Date().getFullYear();
+    for (let value = year - 2; value <= year + 2; value++) {
+      select.add(new Option(value, value, value === year, value === year));
+    }
+  }
+
+  function canEditAreaBudgets() {
+    return hasRole("SuperAdmin") || hasRole("ReadWrite");
+  }
+
+  async function loadAreaBudgets() {
+    if (!currentAccount) return;
+    const sequence = ++areaBudgetLoadSequence;
+    const message = document.getElementById("budgetMessage");
+    message.hidden = false;
+    message.classList.remove("error");
+    message.textContent = "Loading approved project requests…";
+    document.getElementById("budgetReport").hidden = true;
+
+    try {
+      const token = await getAccessToken();
+      const year = document.getElementById("budgetYear").value || new Date().getFullYear();
+      const response = await fetch(`${WORKER_URL}/area-budgets?year=${encodeURIComponent(year)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load area budgets.");
+      if (sequence !== areaBudgetLoadSequence || currentDashboardView !== "budgets") return;
+
+      areaBudgetData = data;
+      const areas = Array.isArray(data.areas) ? data.areas : [];
+      message.hidden = areas.length > 0;
+      message.classList.remove("error");
+      message.textContent = "No project areas are configured for this account.";
+      document.getElementById("budgetReport").hidden = areas.length === 0;
+      renderAreaBudgets();
+    } catch (error) {
+      if (sequence !== areaBudgetLoadSequence) return;
+      message.hidden = false;
+      message.classList.add("error");
+      message.textContent = error.message || "Could not load area budgets.";
+    }
+  }
+
+  function normalizeBudgetArea(value) {
+    return String(value || "").trim().replace(/\s+area$/i, "").replace(/\s+/g, " ").toLowerCase();
+  }
+
+  function areaBudgetPie(parts, total) {
+    if (total <= 0) return '<text x="200" y="195" text-anchor="middle" fill="#6b6660" font-size="17">No budget recorded</text><text x="200" y="222" text-anchor="middle" fill="#6b6660" font-size="13">Approved requests appear here</text>';
+    let angle = -Math.PI / 2;
+    return parts.map((part, index) => {
+      if (part.value <= 0) return "";
+      const portion = part.value / total;
+      const next = angle + portion * Math.PI * 2;
+      const largeArc = portion > .5 ? 1 : 0;
+      const x1 = 200 + 155 * Math.cos(angle), y1 = 200 + 155 * Math.sin(angle);
+      const x2 = 200 + 155 * Math.cos(next), y2 = 200 + 155 * Math.sin(next);
+      const path = portion >= .9999
+        ? "M200 200 m -155 0 a155 155 0 1 0 310 0 a155 155 0 1 0 -310 0"
+        : `M200 200 L${x1} ${y1} A155 155 0 ${largeArc} 1 ${x2} ${y2} Z`;
+      angle = next;
+      return `<path d="${path}" fill="${part.remaining ? "#e9e3d9" : areaBudgetColors[index % areaBudgetColors.length]}" stroke="#fff" stroke-width="2"></path>`;
+    }).join("");
+  }
+
+  function renderAreaBudgets() {
+    if (!areaBudgetData) return;
+    const requests = (areaBudgetData.requests || []).filter(request => String(request.status || "").trim().toLowerCase() === "approved");
+    const areas = Array.isArray(areaBudgetData.areas) ? areaBudgetData.areas : [];
+    document.getElementById("budgetGrid").innerHTML = areas.map(area => {
+      const areaRequests = requests.filter(request => normalizeBudgetArea(request.area) === normalizeBudgetArea(area));
+      const grouped = new Map();
+      for (const request of areaRequests) {
+        const name = areaBudgetGroupBy === "country" ? (request.country || "Unspecified country")
+          : areaBudgetGroupBy === "leader" ? (request.leader1Name || "Unspecified leader")
+          : (request.requestTitle || "Untitled project");
+        const amount = Number(request.approvedAmount) || 0;
+        grouped.set(name, (grouped.get(name) || 0) + amount);
+      }
+      const parts = [...grouped].map(([name, value]) => ({ name, value })).filter(part => part.value > 0).sort((a, b) => b.value - a.value);
+      const spent = parts.reduce((sum, part) => sum + part.value, 0);
+      const budget = Number(areaBudgetData.budgets?.[area]) || 0;
+      const remaining = Math.max(0, budget - spent);
+      if (remaining > 0 || (!parts.length && budget > 0)) parts.push({ name: "Unallocated budget", value: remaining || budget, remaining: true });
+      const total = parts.reduce((sum, part) => sum + part.value, 0);
+      const legend = parts.map((part, index) => `<div class="budget-legend-row"><span class="budget-swatch" style="background:${part.remaining ? "#e9e3d9" : areaBudgetColors[index % areaBudgetColors.length]}"></span><div><div class="budget-legend-name">${escHtml(part.name)}</div><div class="budget-legend-sub">${total ? (100 * part.value / total).toFixed(1) : "0.0"}% of ${areaBudgetMoney(total)}</div></div><div class="budget-legend-value">${areaBudgetMoney(part.value)}</div></div>`).join("") || '<div class="budget-notice">No approved requests or budget recorded yet.</div>';
+      const editButton = canEditAreaBudgets() ? `<button class="budget-edit-btn" type="button" data-edit-area-budget="${escHtml(area)}">✎ Edit budget</button>` : "";
+      return `<article class="budget-area-card"><div class="budget-area-head"><h3>${escHtml(area)}</h3>${editButton}</div><div class="budget-area-layout"><svg class="budget-chart" viewBox="0 0 400 400" role="img" aria-label="${escHtml(area)} budget and approved project breakdown">${areaBudgetPie(parts, total)}</svg><div class="budget-legend">${legend}</div></div><div class="budget-summary"><div class="budget-metric"><small>Annual area budget</small><strong>${areaBudgetMoney(budget)}</strong></div><div class="budget-metric"><small>Approved requests</small><strong>${areaBudgetMoney(spent)}</strong></div><div class="budget-metric"><small>Unallocated</small><strong>${areaBudgetMoney(remaining)}</strong></div></div></article>`;
+    }).join("");
+  }
+
+  function openAreaBudgetModal(area) {
+    if (!canEditAreaBudgets()) return;
+    areaBudgetEditingArea = area;
+    document.getElementById("budgetModalAreaYear").textContent = `${area} · ${document.getElementById("budgetYear").value}`;
+    document.getElementById("budgetAmount").value = Number(areaBudgetData?.budgets?.[area] ?? 0);
+    const note = document.getElementById("budgetSaveNote");
+    note.hidden = true;
+    note.classList.remove("error");
+    note.textContent = "";
+    document.getElementById("budgetModal").hidden = false;
+    document.getElementById("budgetAmount").focus();
+  }
+
+  function closeAreaBudgetModal() {
+    document.getElementById("budgetModal").hidden = true;
+  }
+
+  async function saveAreaBudget() {
+    const note = document.getElementById("budgetSaveNote");
+    const button = document.getElementById("budgetSaveBtn");
+    const amount = Number(document.getElementById("budgetAmount").value);
+    const area = areaBudgetEditingArea;
+    const year = Number(document.getElementById("budgetYear").value);
+    if (!area || !Number.isFinite(amount) || amount < 0) {
+      note.hidden = false;
+      note.classList.add("error");
+      note.textContent = "Enter a valid non-negative amount.";
+      return;
+    }
+    button.disabled = true;
+    try {
+      const token = await getAccessToken();
+      const response = await fetch(`${WORKER_URL}/area-budgets`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ area, year, amount })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save budget.");
+      closeAreaBudgetModal();
+      await loadAreaBudgets();
+      showToast("Area budget saved", false);
+    } catch (error) {
+      note.hidden = false;
+      note.classList.add("error");
+      note.textContent = error.message || "Could not save budget.";
+    } finally {
+      button.disabled = false;
+    }
+  }
 
   // ── Load project requests ──────────────────────────────────────────────
   async function loadProjectRequests() {
