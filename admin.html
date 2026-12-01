@@ -1248,6 +1248,8 @@
 
   // ── Auth state ────────────────────────────────────────────────────────────
   let currentAccount = null;
+  let acquireTokenPopupPromise = null;
+  let signOutInProgress = false;
   let allReports     = [];
   let filteredList   = [];
   let activeId       = null;
@@ -1692,23 +1694,25 @@
 
   // ── Sign out ──────────────────────────────────────────────────────────────
   async function signOut() {
-    await msalInstance.logoutPopup({ account: currentAccount }).catch(() =>
-      msalInstance.logoutRedirect({ account: currentAccount })
-    );
-    currentAccount = null;
-    toggleDashboardView("reports");
-    document.getElementById("userChip").style.display   = "none";
-    document.getElementById("signOutBtn").style.display = "none";
-    document.getElementById("authGate").style.display   = "flex";
-    document.getElementById("recycleBinBtn").style.display = "none";
-    document.getElementById("viewAsRole").style.display = "none";
-    document.getElementById("reportList").innerHTML =
-      `<div style="padding:24px 18px;color:var(--muted);font-size:13px;font-style:italic;">Sign in to load reports.</div>`;
-    document.getElementById("detailPane").innerHTML =
-      `<div class="empty-state"><div class="icon">📋</div><p>Select a report to view details</p></div>`;
-    allReports = []; filteredList = []; activeId = null;
-    recycleBinReports = []; showingRecycleBin = false;
-    document.getElementById("reportCount").textContent = "";
+    if (signOutInProgress) return;
+    signOutInProgress = true;
+    const button = document.getElementById("signOutBtn");
+    button.disabled = true;
+    button.textContent = "Signing out…";
+
+    try {
+      // Let any token popup finish before starting another MSAL interaction.
+      if (acquireTokenPopupPromise) await acquireTokenPopupPromise.catch(() => null);
+      await msalInstance.logoutRedirect({
+        account: currentAccount || msalInstance.getActiveAccount(),
+        postLogoutRedirectUri: window.location.origin + window.location.pathname,
+      });
+    } catch (err) {
+      signOutInProgress = false;
+      button.disabled = false;
+      button.textContent = "Sign out";
+      showToast("Sign out failed: " + err.message, true);
+    }
   }
 
   // ── Recycle Bin ─────────────────────────────────────────────────────────────
@@ -1890,12 +1894,21 @@
       });
       return result.accessToken;
     } catch (silentErr) {
+      if (signOutInProgress) throw silentErr;
       // Falls back to interactive popup if silent fails (e.g. consent required)
-      const result = await msalInstance.acquireTokenPopup({
-        scopes:  [API_SCOPE],
-        account: currentAccount,
-      });
-      return result.accessToken;
+      if (!acquireTokenPopupPromise) {
+        acquireTokenPopupPromise = msalInstance.acquireTokenPopup({
+          scopes:  [API_SCOPE],
+          account: currentAccount,
+        });
+      }
+      const pendingPopup = acquireTokenPopupPromise;
+      try {
+        const result = await pendingPopup;
+        return result.accessToken;
+      } finally {
+        if (acquireTokenPopupPromise === pendingPopup) acquireTokenPopupPromise = null;
+      }
     }
   }
 
