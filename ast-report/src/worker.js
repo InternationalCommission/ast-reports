@@ -3741,14 +3741,52 @@ async function loadAreaBudgetItems(token, ids) {
   }
   return all;
 }
+function budgetNumber(value) {
+  if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : 0;
+  const parsed = Number(String(value ?? "").replace(/[,$\s]/g, ""));
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+}
 function approvedRequestAmount(item) {
-  const bag = [item.n2nBudget, item.oaBudget];
-  for (const value of bag) {
-    if (!value || typeof value !== "object") continue;
-    for (const key of ["total", "Total", "totalBudget", "TotalBudget", "n2nFundingTotal", "oaTotal"]) {
-      const amount = Number(value[key]);
-      if (Number.isFinite(amount) && amount >= 0) return amount;
+  const n2n = item.n2nBudget && typeof item.n2nBudget === "object" ? item.n2nBudget : {};
+  const oa = item.oaBudget && typeof item.oaBudget === "object" ? item.oaBudget : {};
+  const request = item.requestData && typeof item.requestData === "object" ? item.requestData : {};
+  const projectType = String(item.projectType || request.projectType || "").trim().toUpperCase();
+  if (projectType === "N2N" || Object.keys(n2n).length) {
+    // Sum both funding sources from the itemized proposal so the chart uses
+    // the full project cost rather than only IC's share.
+    if (["materials", "retreatRows", "visitationRows", "discipleshipRows"].some(key => n2n[key] && typeof n2n[key] === "object")) {
+      const materialRows = Array.isArray(n2n.materials)
+        ? n2n.materials
+        : (n2n.materials && typeof n2n.materials === "object" ? Object.values(n2n.materials) : []);
+      const rows = [
+        ...materialRows,
+        ...(Array.isArray(n2n.retreatRows) ? n2n.retreatRows : []),
+        ...(Array.isArray(n2n.visitationRows) ? n2n.visitationRows : []),
+        ...(Array.isArray(n2n.discipleshipRows) ? n2n.discipleshipRows : [])
+      ];
+      return rows.reduce((sum, row) => sum + budgetNumber(row?.churches) + budgetNumber(row?.ic), 0);
     }
+    const pairedTotal = (source, churchKey, icKey) =>
+      source[churchKey] !== undefined && source[icKey] !== undefined
+        ? budgetNumber(source[churchKey]) + budgetNumber(source[icKey])
+        : null;
+    for (const source of [n2n, request]) {
+      const paired = pairedTotal(source, "n2nChurchesTotal", "n2nICTotal")
+        ?? pairedTotal(source, "n2nChurchFunding", "n2nIcFunding");
+      if (paired !== null) return paired;
+    }
+    for (const source of [n2n, request]) {
+      for (const key of ["n2nFundingTotal", "grandTotal", "totalProjectBudget", "projectBudget", "totalBudget", "total", "Total"]) {
+        if (source[key] !== undefined && source[key] !== "") return budgetNumber(source[key]);
+      }
+    }
+  }
+  const oaSource = Object.keys(oa).length ? oa : request;
+  if (["oaAndrew", "oaLaunch", "oaResults"].some(key => oaSource[key] !== undefined)) {
+    return budgetNumber(oaSource.oaAndrew) + budgetNumber(oaSource.oaLaunch) + budgetNumber(oaSource.oaResults);
+  }
+  for (const key of ["total", "oaTotal", "totalBudget", "TotalBudget"]) {
+    if (oaSource[key] !== undefined && oaSource[key] !== "") return budgetNumber(oaSource[key]);
   }
   return 0;
 }
@@ -3775,13 +3813,9 @@ async function handleGetAreaBudgets(request, env, url) {
       if (Number(f.AnnualYear) === year && allowed.has(normalizeAreaForAccess(f.Area))) budgets[f.Area] = Number(f.BudgetAmount) || 0;
     }
     const approved = requests.filter(item => item.status === "Approved" && allowed.has(normalizeAreaForAccess(item.area)));
-    const results = approved.map(item => {
-      const itemYear = Number(String(item.startDate || item.createdAt || "").slice(0, 4));
-      return { ...item, approvedAmount: approvedRequestAmount(item) };
-    }).filter(item => {
-      const itemYear = Number(String(item.startDate || item.createdAt || "").slice(0, 4));
-      return !itemYear || itemYear === year;
-    });
+    // The selected year selects the annual area budget. Include every currently
+    // approved request because the report compares today's approvals to that budget.
+    const results = approved.map(item => ({ ...item, approvedAmount: approvedRequestAmount(item) }));
     return corsResponse({ year, areas, budgets, requests: results, isVp: !isAdmin && isVp, userArea: !isAdmin && isVp ? areas[0] : null, roles }, 200, env);
   } catch (err) {
     console.error("[handleGetAreaBudgets]", err.message);
