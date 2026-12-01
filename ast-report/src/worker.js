@@ -535,6 +535,10 @@ async function handleReviewProjectRequest(request, env, id) {
 
     // Send notifications if status changed
     if (statusChanged) {
+      console.info("[project-request-review] status transition saved", {
+        requestId: id, fromStatus: current.status, toStatus: newStatus,
+        actorIsAdmin: isAdmin, actorIsVp: isVp, actorIsFinalApprover: isFinalApprover
+      });
       try {
         await sendWorkflowNotifications(current, newStatus, body.reviewNotes, email, env, token);
       } catch (mailErr) {
