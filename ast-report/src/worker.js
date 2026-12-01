@@ -3768,7 +3768,7 @@ function budgetNumber(value) {
   const parsed = Number(String(value ?? "").replace(/[,$\s]/g, ""));
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 }
-function approvedRequestAmount(item) {
+function projectRequestAmount(item) {
   const n2n = item.n2nBudget && typeof item.n2nBudget === "object" ? item.n2nBudget : {};
   const oa = item.oaBudget && typeof item.oaBudget === "object" ? item.oaBudget : {};
   const request = item.requestData && typeof item.requestData === "object" ? item.requestData : {};
@@ -3817,17 +3817,19 @@ async function handleGetAreaBudgets(request, env, url) {
   if (auth.error) return corsResponse({ error: auth.error }, 401, env);
   try {
     const payload = auth.payload, roles = getUserRoles(payload, env), email = getEmailFromPayload(payload);
-    const isAdmin = roles.some(role => ["SuperAdmin", "ReadWrite", "ReadOnly"].includes(role));
+    const hasElevatedAccess = roles.some(role => ["SuperAdmin", "ReadWrite"].includes(role));
+    const hasReadOnlyAccess = roles.includes("ReadOnly");
     const vpGroupId = getVpGroupId(env), isVp = Boolean(vpGroupId && (payload.groups || []).includes(vpGroupId));
     const vpAreas = isVp ? await getVpAreasForEmail(env, email) : [];
-    if (!isAdmin && (!isVp || !vpAreas.length)) return corsResponse({ error: "You are not authorized to view area budgets." }, 403, env);
+    const canViewAllAreas = hasElevatedAccess || (!isVp && hasReadOnlyAccess);
+    if (!canViewAllAreas && (!isVp || !vpAreas.length)) return corsResponse({ error: "You are not authorized to view area budgets." }, 403, env);
     const year = Number(url.searchParams.get("year")) || new Date().getUTCFullYear();
     if (!Number.isInteger(year) || year < 2000 || year > 2200) return corsResponse({ error: "Choose a valid budget year." }, 400, env);
     const token = await getAccessToken(env);
     const requestIds = await getProjectRequestListIds(env, token);
     const budgetIds = await getAreaBudgetListIds(env, token);
     const [requests, budgetItems] = await Promise.all([loadAllProjectRequestItems(token, requestIds), loadAreaBudgetItems(token, budgetIds)]);
-    const areas = isAdmin ? Object.keys(await getAreaVpMapping(env, null)) : vpAreas;
+    const areas = canViewAllAreas ? Object.keys(await getAreaVpMapping(env, null)) : vpAreas;
     const allowed = new Set(areas.map(normalizeAreaForAccess));
     const budgets = {};
     for (const entry of budgetItems) {
@@ -3837,8 +3839,14 @@ async function handleGetAreaBudgets(request, env, url) {
     const approved = requests.filter(item => item.status === "Approved" && allowed.has(normalizeAreaForAccess(item.area)));
     // The selected year selects the annual area budget. Include every currently
     // approved request because the report compares today's approvals to that budget.
-    const results = approved.map(item => ({ ...item, approvedAmount: approvedRequestAmount(item) }));
-    return corsResponse({ year, areas, budgets, requests: results, isVp: !isAdmin && isVp, userArea: !isAdmin && isVp ? areas[0] : null, roles }, 200, env);
+    const results = approved.map(item => ({ ...item, approvedAmount: projectRequestAmount(item) }));
+    const pendingStatuses = new Set(["Pending", "Pending Final Approval"]);
+    const pendingRequests = url.searchParams.get("includePending") === "true"
+      ? requests
+        .filter(item => pendingStatuses.has(item.status) && allowed.has(normalizeAreaForAccess(item.area)))
+        .map(item => ({ ...item, requestedAmount: projectRequestAmount(item) }))
+      : [];
+    return corsResponse({ year, areas, budgets, requests: results, pendingRequests, isVp: !canViewAllAreas && isVp, userArea: !canViewAllAreas && isVp ? areas[0] : null, roles }, 200, env);
   } catch (err) {
     console.error("[handleGetAreaBudgets]", err.message);
     return corsResponse({ error: err.message || "Could not load area budgets." }, 500, env);
