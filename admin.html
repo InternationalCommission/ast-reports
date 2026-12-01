@@ -1167,24 +1167,79 @@
       redirectUri: window.location.origin + window.location.pathname,
     },
     cache: {
-      cacheLocation:      "sessionStorage",
+      // localStorage shares the signed-in account across tabs, unlike sessionStorage.
+      cacheLocation:      "localStorage",
       storeAuthStateInCookie: false,
     },
   });
 
-  // Handle redirect response on page load (redirect flow fallback)
-  msalInstance.initialize().then(() => {
-    msalInstance.handleRedirectPromise().then(response => {
-      if (response) onSignInSuccess(response.account);
-    }).catch(err => {
-      showAuthError(err);
-    });
-
-    // If already signed in from a previous session, auto-restore
-    const accounts = msalInstance.getAllAccounts();
-    if (accounts.length > 0) {
-      onSignInSuccess(accounts[0]);
+  // Restore the intended dashboard URL after MSAL's full-page redirect fallback.
+  const authReturnUrlStorageKey = "astAdminAuthReturnUrl";
+  const savedAuthReturnUrl = sessionStorage.getItem(authReturnUrlStorageKey);
+  if (savedAuthReturnUrl) {
+    sessionStorage.removeItem(authReturnUrlStorageKey);
+    try {
+      const returnUrl = new URL(savedAuthReturnUrl, window.location.origin);
+      if (returnUrl.origin === window.location.origin) {
+        history.replaceState(null, "", returnUrl.pathname + returnUrl.search);
+      }
+    } catch (err) {
+      console.warn("[auth] Ignoring invalid saved return URL");
     }
+  }
+
+  const startupUrlParams = new URLSearchParams(window.location.search);
+  let pendingRequestDeepLink = startupUrlParams.get("view") === "requests"
+    ? startupUrlParams.get("request")
+    : null;
+
+  function showSignInPrompt() {
+    document.getElementById("signInBtn").style.display = "";
+    document.getElementById("authLoading").style.display = "none";
+  }
+
+  // Resolve cached or browser SSO before showing the interactive sign-in button.
+  document.getElementById("signInBtn").style.display = "none";
+  document.getElementById("authLoading").textContent = "Checking your Microsoft session…";
+  document.getElementById("authLoading").style.display = "block";
+
+  msalInstance.initialize().then(async () => {
+    let redirectResponse = null;
+    try {
+      redirectResponse = await msalInstance.handleRedirectPromise();
+    } catch (err) {
+      showAuthError(err);
+      showSignInPrompt();
+      return;
+    }
+
+    const cachedAccounts = msalInstance.getAllAccounts();
+    const account = redirectResponse?.account || msalInstance.getActiveAccount() || cachedAccounts[0];
+    if (account) {
+      msalInstance.setActiveAccount(account);
+      onSignInSuccess(account);
+      return;
+    }
+
+    // A new tab may have no cached app account but still have an active Microsoft
+    // browser session. Try silent SSO; show the sign-in button only if interaction
+    // is required or browser privacy settings prevent silent authentication.
+    try {
+      const response = await msalInstance.ssoSilent({
+        scopes: ["openid", "profile", API_SCOPE],
+      });
+      if (response?.account) {
+        msalInstance.setActiveAccount(response.account);
+        onSignInSuccess(response.account);
+      } else {
+        showSignInPrompt();
+      }
+    } catch (err) {
+      showSignInPrompt();
+    }
+  }).catch(err => {
+    showAuthError(err);
+    showSignInPrompt();
   });
 
   // ── Auth state ────────────────────────────────────────────────────────────
@@ -1581,6 +1636,8 @@
       onSignInSuccess(response.account);
     } catch (err) {
       if (err.errorCode === "popup_window_error" || err.errorCode === "empty_window_error") {
+        // Preserve report/request query parameters when MSAL returns to the page.
+        sessionStorage.setItem(authReturnUrlStorageKey, window.location.pathname + window.location.search);
         // Popup blocked — use redirect flow instead
         await msalInstance.loginRedirect({ scopes: ["openid", "profile", API_SCOPE] });
       } else {
@@ -1614,10 +1671,13 @@
     // Show New Report button when signed in
     document.getElementById("newReportBtn").style.display = "inline-block";
 
-    // Always default to reports view after sign-in
-    toggleDashboardView("reports");
-
-    loadReports();
+    // Honor request email links; ordinary sign-ins still open the reports view.
+    if (pendingRequestDeepLink) {
+      toggleDashboardView("requests");
+    } else {
+      toggleDashboardView("reports");
+      loadReports();
+    }
   }
 
   function showAuthError(err) {
@@ -2708,6 +2768,18 @@
       filteredRequests = [...allProjectRequests];
       renderProjectRequestsList();
       updateRequestCounts();
+
+      if (pendingRequestDeepLink) {
+        const linkedRequest = allProjectRequests.find(item => String(item.id) === String(pendingRequestDeepLink));
+        if (linkedRequest) {
+          const linkedRequestId = linkedRequest.id;
+          pendingRequestDeepLink = null;
+          window.showProjectRequest(linkedRequestId);
+        } else {
+          pendingRequestDeepLink = null;
+          showToast("The linked project request could not be found or you do not have access.", true);
+        }
+      }
     } catch (err) {
       listEl.innerHTML = `<div style="padding:20px;color:var(--red);font-size:13px;">Error: ${escHtml(err.message)}</div>`;
     }
@@ -4181,24 +4253,6 @@
     wfBudgetOverlay.addEventListener("click", function(e) {
       if (e.target === this) closeWfBudgetModal();
     });
-  }
-
-  // ── URL parameter deep linking ─────────────────────────────────────────
-  // Only deep-link to requests view when a specific request ID is present,
-  // so users always land on reports by default after sign-in.
-  const urlParams = new URLSearchParams(window.location.search);
-  const deepLinkReqId = urlParams.get("request");
-  if (urlParams.get("view") === "requests" && deepLinkReqId) {
-    // Delay until after auth
-    const checkAndSwitch = () => {
-      if (currentAccount) {
-        toggleDashboardView("requests");
-        setTimeout(() => showProjectRequest(deepLinkReqId), 500);
-      }
-    };
-    // Check immediately and also after a delay for auth
-    setTimeout(checkAndSwitch, 100);
-    setTimeout(checkAndSwitch, 2000);
   }
 
   }); // end DOMContentLoaded
