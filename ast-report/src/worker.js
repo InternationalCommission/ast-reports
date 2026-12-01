@@ -50,7 +50,6 @@ export default {
     if (method === "GET"  && path === "/reports")   return handleGetReports(request, env, url);
     if (method === "GET"  && path === "/reports/recycle-bin") return handleGetRecycleBin(request, env);
     if (method === "GET" && path === "/project-request-areas") return handleGetProjectRequestAreas(request, env);
-    if (method === "POST" && path === "/diagnostics/final-approval-group") return handleFinalApprovalGroupDiagnostic(request, env);
     if (method === "POST" && path === "/project-requests") return handleProjectRequestSubmit(request, env);
     if (method === "GET" && path === "/project-requests") return handleGetProjectRequests(request, env);
     if (method === "GET" && path === "/area-budgets") return handleGetAreaBudgets(request, env, url);
@@ -302,67 +301,6 @@ async function sendProjectRequestEmail(recipients, subject, htmlContent, env, to
   }
   console.info("[sendProjectRequestEmail] Graph accepted sendMail", { ...logContext, status: res.status });
   return true;
-}
-
-async function handleFinalApprovalGroupDiagnostic(request, env) {
-  // This temporary endpoint must remain disabled until a high-entropy secret is
-  // configured in Cloudflare as FINAL_APPROVAL_DIAGNOSTIC_KEY.
-  const expectedKey = env.FINAL_APPROVAL_DIAGNOSTIC_KEY;
-  if (!expectedKey) return corsResponse({ error: "Not found" }, 404, env);
-  if (request.headers.get("X-Diagnostic-Key") !== expectedKey) {
-    return corsResponse({ error: "Unauthorized" }, 401, env);
-  }
-
-  try {
-    const token = await getAccessToken(env);
-    const groupId = getFinalApprovalGroupId(env);
-    const endpoints = [
-      ["transitive-users", "https://graph.microsoft.com/v1.0/groups/" + groupId + "/transitiveMembers/microsoft.graph.user?$select=mail,userPrincipalName"],
-      ["transitive-all", "https://graph.microsoft.com/v1.0/groups/" + groupId + "/transitiveMembers?$select=mail,userPrincipalName"],
-      ["direct-users", "https://graph.microsoft.com/v1.0/groups/" + groupId + "/members/microsoft.graph.user?$select=mail,userPrincipalName"]
-    ];
-    const results = [];
-
-    for (const [source, initialUrl] of endpoints) {
-      try {
-        let next = initialUrl, pageCount = 0;
-        const members = [];
-        while (next) {
-          const page = await graphFetch(next, { headers: { Authorization: "Bearer " + token, Accept: "application/json" } });
-          members.push(...(page.value || []));
-          next = page["@odata.nextLink"] || null;
-          pageCount++;
-        }
-        results.push({
-          source,
-          pageCount,
-          memberCount: members.length,
-          userCount: members.filter(member => member["@odata.type"] === "#microsoft.graph.user").length,
-          mailPresentCount: members.filter(member => typeof member.mail === "string" && member.mail.trim()).length,
-          userPrincipalNamePresentCount: members.filter(member => typeof member.userPrincipalName === "string" && member.userPrincipalName.trim()).length,
-          usableAddressCount: members.filter(member =>
-            [member.mail, member.userPrincipalName].some(value => typeof value === "string" && value.trim().includes("@"))
-          ).length
-        });
-      } catch (err) {
-        const statusMatch = String(err.message || "").match(/Graph (\d{3})/);
-        results.push({ source, error: "Graph lookup failed", status: statusMatch ? Number(statusMatch[1]) : null });
-      }
-    }
-
-    const summary = {
-      groupId,
-      appClientIdConfigured: Boolean(env.AZURE_CLIENT_ID),
-      results
-    };
-    console.info("[diagnostic:final-approval-group] completed", summary);
-    return corsResponse(summary, 200, env);
-  } catch (err) {
-    console.error("[diagnostic:final-approval-group] failed", {
-      error: String(err.message || "Diagnostic failed").slice(0, 200)
-    });
-    return corsResponse({ error: "Could not complete the Graph diagnostic." }, 500, env);
-  }
 }
 
 async function getGroupMemberEmails(groupId, env, token) {
