@@ -156,9 +156,10 @@
 
     /* ── Sidebar ── */
     .sidebar {
+      position: relative; z-index: 20;
       width: var(--sidebar-w); flex-shrink: 0;
       background: var(--cream); border-right: 1px solid var(--border);
-      display: flex; flex-direction: column; overflow: hidden;
+      display: flex; flex-direction: column; overflow: visible;
     }
     .sidebar-header { padding: 14px 16px; border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
     .sidebar-search { padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--cream); }
@@ -1015,7 +1016,7 @@
     <!-- Request status filters -->
     <div class="req-filter-bar" id="reqFilterBar">
       <button type="button" class="req-filter-toggle" id="reqFilterToggle" aria-expanded="false" aria-controls="reqFilterMenu" onclick="toggleRequestFilterMenu()">
-        <span>Filters</span><span aria-hidden="true">▾</span>
+        <span>Filters</span><span aria-hidden="true">›</span>
       </button>
       <div class="req-filter-menu" id="reqFilterMenu" role="group" aria-label="Filter requests by status">
         <button type="button" class="req-filter-chip active" data-filter="all" onclick="filterRequestsByStatus('all')">All (<span id="countAll">0</span>)</button>
