@@ -64,7 +64,9 @@ textarea{min-height:90px;resize:vertical}
     flex-direction: column;
     align-items: stretch;
   }
-  .draft-button-box{display:flex;align-items:center;gap:10px;padding:8px;background:var(--cream);border:1px solid var(--border);border-radius:6px}\n@media(max-width:650px){.draft-button-box{flex-wrap:wrap}}\n.draft-toolbar-right {
+  .draft-button-box{display:flex;align-items:center;gap:10px;padding:8px;background:var(--cream);border:1px solid var(--border);border-radius:6px}
+@media(max-width:650px){.draft-button-box{flex-wrap:wrap}}
+.draft-toolbar-right {
     justify-content: flex-end;
   }
 }
@@ -388,14 +390,16 @@ textarea{min-height:90px;resize:vertical}
       <span class="draft-icon">💾</span>
       <span id="draftStatusText">In-progress requests can be saved to your device and loaded anytime.</span>
     </div>
-    <div class="draft-toolbar-right">\n      <div class="draft-button-box">
+    <div class="draft-toolbar-right">
+      <div class="draft-button-box">
       <button type="button" class="btn" id="loadDraftBtnTop" title="Load a saved draft from this computer">
         <span>📂</span> Load
       </button>
       <button type="button" class="btn" id="saveDraftBtnTop" title="Save current progress to this computer">
         <span>💾</span> Save For Later
       </button>
-          </div>\n    </div>
+          </div>
+    </div>
   </div>
 
   <form id="requestForm">
@@ -543,14 +547,16 @@ textarea{min-height:90px;resize:vertical}
     </section>
 
     <div class="actions">
-      <button class="btn" type="submit" id="submitBtn">Submit project request</button>\n      <div class="draft-button-box">
-      <button type="button" class="btn" id="loadDraftBtnBottom" title="Load a saved draft from this computer">
-        <span>📂</span> Load
-      </button>
-      <button type="button" class="btn" id="saveDraftBtnBottom" title="Save current progress to this computer">
-        <span>💾</span> Save For Later
-      </button>
-            </div>\n      <span class="hint">Required fields are marked with an asterisk.</span>
+      <button class="btn" type="submit" id="submitBtn">Submit project request</button>
+      <span class="hint">Required fields are marked with an asterisk.</span>
+      <div class="draft-button-box">
+        <button type="button" class="btn" id="loadDraftBtnBottom" title="Load a saved draft from this computer">
+          <span>📂</span> Load
+        </button>
+        <button type="button" class="btn" id="saveDraftBtnBottom" title="Save current progress to this computer">
+          <span>💾</span> Save For Later
+        </button>
+      </div>
     </div>
 
     <div id="status" class="status" role="status" aria-live="polite"></div>
