@@ -3530,10 +3530,10 @@
               <tr class="ft-group"><td style="font-weight:600;color:var(--navy);">Budget Item</td><td style="font-weight:600;color:var(--navy);text-align:right;">Quantity / Amount</td></tr>
             </thead>
             <tbody>
-              <tr class="${oaAndrewAmount ? "" : "ft-zero"}"><td>Operation Andrew Quantity / Offering</td><td>${oaAndrewAmount ? oaAndrewAmount.toLocaleString("en-US") : "—"}</td></tr>
-              ${fRow("Operation Andrew Printing ($)", oaAndrew)}
-              ${fRow("Meeting to Launch OA ($)", oaLaunch)}
-              ${fRow("Meeting to Collect OA Results ($)", oaResults)}
+              <tr class="${oaAndrewAmount ? "" : "ft-zero"}"><td>Operation Andrew Quantity</td><td>${oaAndrewAmount ? oaAndrewAmount.toLocaleString("en-US") : "—"}</td></tr>
+              ${fRow("Operation Andrew Printing", oaAndrew)}
+              ${fRow("Meeting to launch OA", oaLaunch)}
+              ${fRow("Meeting to collect OA results", oaResults)}
               ${fRow("Total Requested Budget", oaTotal, "ft-total")}
             </tbody>
           </table>
