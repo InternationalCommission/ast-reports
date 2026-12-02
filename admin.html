@@ -577,20 +577,54 @@
 
     /* ── Requests Filter Bar ── */
     .req-filter-bar {
+      position: relative;
       padding: 10px 14px;
       background: rgba(26,58,92,.03);
       border-bottom: 1px solid var(--border);
-      display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      scrollbar-width: none;
     }
-    .req-filter-bar::-webkit-scrollbar { display: none; }
+    .req-filter-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 8px 11px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--navy);
+      font-family: inherit;\n      font-size: 13px;\n      font-weight: 600;
+      cursor: pointer;
+    }
+    .req-filter-toggle:hover, .req-filter-toggle[aria-expanded="true"] {
+      border-color: var(--navy);
+      background: #f5efe6;
+    }
+    .req-filter-toggle:focus-visible, .req-filter-chip:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+    }
+    .req-filter-menu {
+      display: none;
+      position: absolute;
+      top: 8px;
+      left: calc(100% + 8px);
+      z-index: 30;
+      width: min(250px, calc(100vw - 24px));
+      max-height: min(70vh, 420px);
+      overflow-y: auto;
+      padding: 6px;
+      background: var(--cream);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      box-shadow: 0 8px 24px rgba(17,40,64,.2);
+    }
+    .req-filter-bar.open .req-filter-menu { display: flex; flex-direction: column; gap: 3px; }
     .req-filter-chip {
       background: #fff;
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 4px 10px;
+      border-radius: 4px;
+      padding: 8px 10px;
+      text-align: left;
       font-size: 11.5px;
       color: var(--navy);
       cursor: pointer;
@@ -978,14 +1012,19 @@
       </div>
     </div>
     
-    <!-- Filter status pills -->
+    <!-- Request status filters -->
     <div class="req-filter-bar" id="reqFilterBar">
-      <button class="req-filter-chip active" data-filter="all" onclick="filterRequestsByStatus('all')">All (<span id="countAll">0</span>)</button>
-      <button class="req-filter-chip" data-filter="pending_ast" onclick="filterRequestsByStatus('pending_ast')">AST Review (<span id="countPendingAst">0</span>)</button>
-      <button class="req-filter-chip" data-filter="pending_final" onclick="filterRequestsByStatus('pending_final')">Final Approval (<span id="countPendingFinal">0</span>)</button>
-      <button class="req-filter-chip" data-filter="approved" onclick="filterRequestsByStatus('approved')">Approved (<span id="countApproved">0</span>)</button>
-      <button class="req-filter-chip" data-filter="changes" onclick="filterRequestsByStatus('changes')">Changes (<span id="countChanges">0</span>)</button>
-      <button class="req-filter-chip" data-filter="denied" onclick="filterRequestsByStatus('denied')">Denied (<span id="countDenied">0</span>)</button>
+      <button type="button" class="req-filter-toggle" id="reqFilterToggle" aria-expanded="false" aria-controls="reqFilterMenu" onclick="toggleRequestFilterMenu()">
+        <span>Filters</span><span aria-hidden="true">▾</span>
+      </button>
+      <div class="req-filter-menu" id="reqFilterMenu" role="group" aria-label="Filter requests by status">
+        <button type="button" class="req-filter-chip active" data-filter="all" onclick="filterRequestsByStatus('all')">All (<span id="countAll">0</span>)</button>
+        <button type="button" class="req-filter-chip" data-filter="pending_ast" onclick="filterRequestsByStatus('pending_ast')">AST Review (<span id="countPendingAst">0</span>)</button>
+        <button type="button" class="req-filter-chip" data-filter="pending_final" onclick="filterRequestsByStatus('pending_final')">Final Approval (<span id="countPendingFinal">0</span>)</button>
+        <button type="button" class="req-filter-chip" data-filter="approved" onclick="filterRequestsByStatus('approved')">Approved (<span id="countApproved">0</span>)</button>
+        <button type="button" class="req-filter-chip" data-filter="changes" onclick="filterRequestsByStatus('changes')">Changes (<span id="countChanges">0</span>)</button>
+        <button type="button" class="req-filter-chip" data-filter="denied" onclick="filterRequestsByStatus('denied')">Denied (<span id="countDenied">0</span>)</button>
+      </div>
     </div>
 
     <div class="sidebar-header" style="display:flex;justify-content:space-between;align-items:center;">
@@ -3189,10 +3228,29 @@
     document.getElementById("requestTotalBadge").textContent = `${filteredRequests.length} request${filteredRequests.length !== 1 ? "s" : ""}`;
   };
 
+  // ── Request status filter menu ────────────────────────────────────────
+  window.toggleRequestFilterMenu = function(forceOpen) {
+    const bar = document.getElementById("reqFilterBar");
+    const toggle = document.getElementById("reqFilterToggle");
+    const isOpen = forceOpen ?? !bar.classList.contains("open");
+    bar.classList.toggle("open", isOpen);
+    toggle.setAttribute("aria-expanded", String(isOpen));
+  };
+
+  document.addEventListener("click", function(event) {
+    const bar = document.getElementById("reqFilterBar");
+    if (bar && !bar.contains(event.target)) toggleRequestFilterMenu(false);
+  });
+  document.addEventListener("keydown", function(event) {
+    if (event.key === "Escape") toggleRequestFilterMenu(false);
+  });
+
   // ── Filter by status chip ─────────────────────────────────────────────
   window.filterRequestsByStatus = function(filter) {
     document.querySelectorAll(".req-filter-chip").forEach(c => c.classList.remove("active"));
-    document.querySelector(`.req-filter-chip[data-filter="${filter}"]`).classList.add("active");
+    const selectedChip = document.querySelector(`.req-filter-chip[data-filter="${filter}"]`);
+    if (selectedChip) selectedChip.classList.add("active");
+    toggleRequestFilterMenu(false);
     filterProjectRequests();
   };
 
