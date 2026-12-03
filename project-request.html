@@ -413,7 +413,7 @@ textarea{min-height:90px;resize:vertical}
         <div class="field hidden"><label for="completedDate">Date form completed *</label><input type="date" id="completedDate" name="completedDate" required></div>
         <div class="field"><label for="nationalProjectType">Type of national project *</label><select id="nationalProjectType" name="nationalProjectType" required><option value="">Choose one</option><option>The whole church</option><option>Women</option><option>Men</option><option>Youth</option><option>Children</option></select></div>
         <div class="field"><label for="area">Area of the world *</label><select id="area" name="area" required><option value="">Loading areas…</option></select><span class="hint">Choose the area from the AST VP mapping.</span></div>
-        <div class="field"><label for="theme">Location (main cities/villages) *</label><input id="theme" name="theme"></div>
+        <div class="field"><label for="theme">Location (main cities/villages) *</label><input id="theme" name="theme" required></div>
         <div class="field"><label for="churches">Number of participating churches *</label><input type="number" min="0" id="churches" name="churches" required></div>
         <div class="field"><label for="hearers">Expected people who will hear the Gospel *</label><input type="number" min="0" id="hearers" name="hearers" required></div>
         <div class="field"><label for="decisions">Expected decisions for Christ *</label><input type="number" min="0" id="decisions" name="decisions" required></div>
@@ -732,7 +732,9 @@ function showType() {
   document.querySelectorAll(".oa").forEach(e => e.classList.toggle("hidden", t !== "OA"));
   document.getElementById("n2nBudget").classList.toggle("hidden", t !== "N2N");
   document.getElementById("oaBudget").classList.toggle("hidden", t !== "OA");
-  ["theme", "leader2Name", "leader2Address", "leader2Phone", "leader2Email"].forEach(id => {
+  const themeInput = document.getElementById("theme");
+  if (themeInput) themeInput.required = Boolean(t);
+  ["leader2Name", "leader2Address", "leader2Phone", "leader2Email"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.required = (t === "N2N");
   });
@@ -1218,7 +1220,10 @@ form.addEventListener("submit", async e => {
   status.textContent = "Submitting request…";
   try {
     const data = Object.fromEntries(new FormData(form).entries());
-    data.requestTitle = data.projectType + " — " + data.country + " — " + data.area;
+    data.requestTitle = [data.projectType, data.country, data.area, data.theme]
+      .map(value => String(value || "").trim())
+      .filter(Boolean)
+      .join(" — ");
     const response = await fetch(WORKER_URL + "/project-requests", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

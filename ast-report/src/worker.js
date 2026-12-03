@@ -124,12 +124,37 @@ export default {
 // OA / N2N project requests — stored separately from project reports.
 // Configure PROJECT_REQUESTS_LIST_NAME (default: AST Project Requests).
 // ────────────────────────────────────────────────────────────────────────────
+function ensureProjectLocationInTitle(title, location) {
+  const base = String(title || "").trim();
+  const place = String(location || "").trim();
+  if (!place || base.toLowerCase().includes(place.toLowerCase())) return base.slice(0, 255);
+  const suffix = " — " + place;
+  return (base.slice(0, Math.max(0, 255 - suffix.length)) + suffix).slice(0, 255);
+}
+
+function replaceProjectLocationInTitle(title, oldLocation, newLocation) {
+  const base = String(title || "").trim();
+  const oldSuffix = oldLocation ? " — " + String(oldLocation).trim() : "";
+  const withoutOldLocation = oldSuffix && base.toLowerCase().endsWith(oldSuffix.toLowerCase())
+    ? base.slice(0, -oldSuffix.length)
+    : base;
+  return ensureProjectLocationInTitle(withoutOldLocation, newLocation);
+}
+
+function buildProjectRequestTitle(data) {
+  const base = [data.projectType, data.country, data.area]
+    .map(value => String(value || "").trim())
+    .filter(Boolean)
+    .join(" — ");
+  return ensureProjectLocationInTitle(base, data.theme);
+}
+
 function projectRequestFieldMap(data, vp) {
   return {
-    Title: String(data.requestTitle || (data.projectType + " — " + data.country + " — " + data.area)).slice(0, 255),
+    Title: buildProjectRequestTitle(data),
     ProjectType: data.projectType, Country: data.country, Area: data.area,
     StartDate: data.startDate || null, EndDate: data.endDate || null, CompletedDate: data.completedDate || null,
-    NationalProjectType: data.nationalProjectType, Theme: data.projectType === "N2N" ? data.theme : null,
+    NationalProjectType: data.nationalProjectType, Theme: data.theme || null,
     Churches: toNum(data.churches), Hearers: toNum(data.hearers), Decisions: toNum(data.decisions),
     Discipled: toNum(data.discipled), Baptisms: toNum(data.baptisms),
     Leader1Name: data.leader1Name, Leader1Address: data.leader1Address, Leader1Phone: data.leader1Phone, Leader1Email: data.leader1Email,
@@ -167,10 +192,17 @@ function normalizeProjectRequest(item) {
   try { requestData = f.RequestDataJson ? JSON.parse(f.RequestDataJson) : {}; } catch {}
   try { n2nBudget = f.N2NBudgetJson ? JSON.parse(f.N2NBudgetJson) : {}; } catch {}
   try { oaBudget = f.OABudgetJson ? JSON.parse(f.OABudgetJson) : {}; } catch {}
+  const theme = f.Theme || requestData.theme || "";
+  const requestTitle = ensureProjectLocationInTitle(f.Title || buildProjectRequestTitle({
+    projectType: f.ProjectType,
+    country: f.Country,
+    area: f.Area,
+    theme
+  }), theme);
   return {
-    id: item.id, createdAt: item.createdDateTime, requestTitle: f.Title, projectType: f.ProjectType,
+    id: item.id, createdAt: item.createdDateTime, requestTitle, projectType: f.ProjectType,
     country: f.Country, area: f.Area, startDate: f.StartDate, endDate: f.EndDate, completedDate: f.CompletedDate,
-    nationalProjectType: f.NationalProjectType, theme: f.Theme, churches: f.Churches, hearers: f.Hearers,
+    nationalProjectType: f.NationalProjectType, theme, churches: f.Churches, hearers: f.Hearers,
     decisions: f.Decisions, discipled: f.Discipled, baptisms: f.Baptisms,
     leader1Name: f.Leader1Name, leader1Address: f.Leader1Address, leader1Phone: f.Leader1Phone, leader1Email: f.Leader1Email,
     leader2Name: f.Leader2Name, leader2Address: f.Leader2Address, leader2Phone: f.Leader2Phone, leader2Email: f.Leader2Email,
@@ -227,8 +259,8 @@ async function handleProjectRequestSubmit(request, env) {
   try {
     const data = await request.json();
     if (!data || !["N2N", "OA"].includes(data.projectType)) return corsResponse({ error: "Choose N2N or OA as the project type." }, 400, env);
-    const required = ["country","startDate","endDate","completedDate","nationalProjectType","area","churches","hearers","decisions","discipled","baptisms","leader1Name","leader1Address","leader1Phone","leader1Email","firstTime","spiritualNeeds","importance","vision","coordinator"];
-    if (data.projectType === "N2N") required.push("theme","leader2Name","leader2Address","leader2Phone","leader2Email");
+    const required = ["country","startDate","endDate","completedDate","nationalProjectType","area","theme","churches","hearers","decisions","discipled","baptisms","leader1Name","leader1Address","leader1Phone","leader1Email","firstTime","spiritualNeeds","importance","vision","coordinator"];
+    if (data.projectType === "N2N") required.push("leader2Name","leader2Address","leader2Phone","leader2Email");
     const missing = required.filter(key => data[key] === undefined || data[key] === null || String(data[key]).trim() === "");
     if (missing.length) return corsResponse({ error: "Please complete required fields: " + missing.join(", ") + "." }, 400, env);
     if (new Date(data.endDate) < new Date(data.startDate)) return corsResponse({ error: "Finishing date must be on or after starting date." }, 400, env);
@@ -237,7 +269,7 @@ async function handleProjectRequestSubmit(request, env) {
     const vp = projectRequestVpForArea(mapping, data.area);
     if (!vp || !parseMultiEmail(vp.email).length) return corsResponse({ error: 'No AST Area VP mapping with an email was found for "' + data.area + '". Please check the project area with AST.' }, 400, env);
     data.submittedAt = new Date().toISOString();
-    data.requestTitle = String(data.requestTitle || (data.projectType + " — " + data.country + " — " + data.area)).slice(0, 255);
+    data.requestTitle = buildProjectRequestTitle(data);
     const ids = await getProjectRequestListIds(env, token);
     const fields = projectRequestFieldMap(data, vp);
     const created = await graphFetch("https://graph.microsoft.com/v1.0/sites/" + ids.siteId + "/lists/" + ids.listId + "/items", {
@@ -478,7 +510,17 @@ async function handleReviewProjectRequest(request, env, id) {
     const updateFields = {};
 
     // 1. General & budget edits
-    if (body.requestTitle !== undefined) updateFields.Title = String(body.requestTitle).slice(0, 255);
+    if (body.requestTitle !== undefined) {
+      const nextTheme = body.theme !== undefined ? body.theme : current.theme;
+      updateFields.Title = replaceProjectLocationInTitle(body.requestTitle, current.theme, nextTheme);
+    } else if (body.theme !== undefined) {
+      updateFields.Title = buildProjectRequestTitle({
+        projectType: current.projectType,
+        country: current.country,
+        area: current.area,
+        theme: body.theme
+      });
+    }
     if (body.country !== undefined) updateFields.Country = body.country;
     if (body.area !== undefined) updateFields.Area = body.area;
     if (body.startDate !== undefined) updateFields.StartDate = body.startDate || null;
