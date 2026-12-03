@@ -3465,12 +3465,21 @@
       .reduce((sum, value) => sum + (Number(value) || 0), 0);
   }
 
+    function projectRequestBudgetYear(request) {
+    for (const value of [request.startDate, request.endDate, request.createdAt]) {
+      if (!value) continue;
+      const date = new Date(value);
+      if (!Number.isNaN(date.getTime())) return date.getUTCFullYear();
+    }
+    return new Date().getFullYear();
+  }
+
   function isFinalApprovalUser() {
     return (currentAccount?.idTokenClaims?.groups || []).includes(GROUP_IDS.FinalApproval);
   }
 
   async function getRequestBudgetContext(request) {
-    const year = new Date().getFullYear();
+    const year = projectRequestBudgetYear(request);
     const useRequestScope = isFinalApprovalUser();
     const key = `${year}:${useRequestScope ? normalizeBudgetArea(request.area) : "all"}`;
     const cached = requestBudgetContextCache.get(key);
