@@ -3867,6 +3867,16 @@ function projectRequestIcAmount(item) {
   }
   return 0;
 }
+
+function projectRequestBudgetYear(item) {
+	for (const value of [item.startDate, item.endDate, item.createdAt]) {
+		if (!value) continue;
+		const date = new Date(value);
+		if (!Number.isNaN(date.getTime())) return date.getUTCFullYear();
+	}
+	return null;
+}
+
 async function handleGetAreaBudgets(request, env, url) {
   const auth = await parseAndValidateAzureToken(request, env);
   if (auth.error) {
@@ -3940,14 +3950,14 @@ async function handleGetAreaBudgets(request, env, url) {
       const f = entry.fields || {};
       if (Number(f.AnnualYear) === year && allowed.has(normalizeAreaForAccess(f.Area))) budgets[f.Area] = Number(f.BudgetAmount) || 0;
     }
-    const approved = requests.filter(item => item.status === "Approved" && allowed.has(normalizeAreaForAccess(item.area)));
+    const approved = requests.filter(item => item.status === "Approved" && allowed.has(normalizeAreaForAccess(item.area)) && projectRequestBudgetYear(item) === year);
     // The selected year selects the annual area budget. Include every currently
     // approved request because the report compares today's approvals to that budget.
     const results = approved.map(item => ({ ...item, approvedAmount: projectRequestIcAmount(item) }));
     const pendingStatuses = new Set(["Pending", "Pending Final Approval"]);
     const pendingRequests = url.searchParams.get("includePending") === "true"
       ? requests
-        .filter(item => pendingStatuses.has(item.status) && allowed.has(normalizeAreaForAccess(item.area)))
+        .filter(item => pendingStatuses.has(item.status) && allowed.has(normalizeAreaForAccess(item.area)) && projectRequestBudgetYear(item) === year)
         .map(item => ({ ...item, requestedAmount: projectRequestIcAmount(item) }))
       : [];
     return corsResponse({ year, areas, budgets, requests: results, pendingRequests, isVp: !canViewAllAreas && isVp, userArea: !canViewAllAreas && isVp ? areas[0] : null, roles }, 200, env);
