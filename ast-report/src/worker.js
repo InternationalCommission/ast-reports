@@ -1607,12 +1607,17 @@ async function validateAzureToken(request, env) {
   return null;
 }
 
+const DEFAULT_SUPER_ADMIN_GROUP_ID = "a21edf30-1be1-4a2c-b13b-411e130d41e2";
+const DEFAULT_READWRITE_GROUP_ID = "2a94d6d7-85d8-482b-92a1-7dda91f3daba";
+const DEFAULT_READONLY_GROUP_ID = "ba1c0013-5cbb-4b5a-b625-19ae165953e5";
+
 function getUserRoles(payload, env) {
   const groups = payload.groups || [];
   const roles = [];
-  if (groups.includes(env.SUPER_ADMIN_GROUP_ID)) roles.push("SuperAdmin");
-  if (groups.includes(env.READWRITE_GROUP_ID)) roles.push("ReadWrite");
-  if (groups.includes(env.READONLY_GROUP_ID)) roles.push("ReadOnly");
+  const hasGroup = groupId => Boolean(groupId && groups.some(group => String(group).toLowerCase() === String(groupId).toLowerCase()));
+  if (hasGroup(env.SUPER_ADMIN_GROUP_ID || DEFAULT_SUPER_ADMIN_GROUP_ID)) roles.push("SuperAdmin");
+  if (hasGroup(env.READWRITE_GROUP_ID || DEFAULT_READWRITE_GROUP_ID)) roles.push("ReadWrite");
+  if (hasGroup(env.READONLY_GROUP_ID || DEFAULT_READONLY_GROUP_ID)) roles.push("ReadOnly");
   return roles;
 }
 
@@ -3820,10 +3825,13 @@ async function handleGetAreaBudgets(request, env, url) {
     const hasElevatedAccess = roles.some(role => ["SuperAdmin", "ReadWrite"].includes(role));
     const hasReadOnlyAccess = roles.includes("ReadOnly");
     const groups = payload.groups || [];
-    const isFinalApprover = groups.includes(getFinalApprovalGroupId(env));
+    const hasGroup = groupId => Boolean(groupId && groups.some(group => String(group).toLowerCase() === String(groupId).toLowerCase()));
+    const isFinalApprover = hasGroup(getFinalApprovalGroupId(env));
     const approvalRequestId = String(url.searchParams.get("approvalRequestId") || "");
-    const vpGroupId = getVpGroupId(env), isVp = Boolean(vpGroupId && (payload.groups || []).includes(vpGroupId));
+    const vpGroupId = getVpGroupId(env), isVp = hasGroup(vpGroupId);
     const vpAreas = isVp ? await getVpAreasForEmail(env, email) : [];
+    // ReadWrite/SuperAdmin access takes precedence over VP scoping when a user
+    // belongs to both groups. VP-only users remain limited to their mapped area.
     const canViewAllAreas = hasElevatedAccess || (!isVp && hasReadOnlyAccess);
     const canViewVpAreas = isVp && vpAreas.length > 0;
     if (!canViewAllAreas && !canViewVpAreas && !(isFinalApprover && approvalRequestId)) {
