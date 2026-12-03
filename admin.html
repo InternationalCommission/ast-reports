@@ -539,9 +539,10 @@
     .budget-area-head h3 { font:700 18px 'Playfair Display',serif; color:var(--navy); }
     .budget-edit-btn { flex-shrink:0; border:1px solid var(--navy); border-radius:4px; background:var(--cream); color:var(--navy); font:600 12px 'Source Serif 4',Georgia,serif; padding:6px 9px; cursor:pointer; }
     .budget-edit-btn:hover { background:var(--navy); color:#fff; }
-    .budget-area-layout { display:grid; grid-template-columns:minmax(120px,1fr) minmax(130px,1fr); gap:10px; align-items:center; }
+    .budget-area-layout { display:grid; grid-template-columns:minmax(120px,1fr) minmax(130px,1fr); gap:10px; align-items:stretch; }
     .budget-chart { display:block; width:100%; max-width:230px; margin:auto; aspect-ratio:1; }
-    .budget-legend { display:grid; gap:6px; min-width:0; }
+    .budget-legend { display:grid; align-content:start; gap:6px; min-width:0; min-height:0; max-height:230px; overflow-y:auto; overscroll-behavior:contain; padding-right:5px; scrollbar-gutter:stable; }
+    .budget-legend:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
     .budget-legend-row { display:grid; grid-template-columns:10px minmax(0,1fr) auto; gap:6px; align-items:center; padding-bottom:6px; border-bottom:1px solid #f0ece6; font-size:12px; }
     .budget-swatch { width:10px; height:10px; border-radius:2px; }
     .budget-legend-name { color:var(--navy); font-weight:600; overflow-wrap:anywhere; }
@@ -2937,6 +2938,12 @@
   }
 
   const areaBudgetColors = ["#1a3a5c", "#c8a96e", "#2a6b3c", "#9b2335", "#557c9f", "#b87550", "#547f78", "#8b6b91", "#b29a52", "#596b7c", "#8b765e", "#73945b"];
+  const areaBudgetLegendObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(entries => {
+    for (const entry of entries) {
+      const legend = entry.target.parentElement?.querySelector(".budget-legend");
+      if (legend) legend.style.maxHeight = `${entry.contentRect.height}px`;
+    }
+  });
   const areaBudgetMoney = value => new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(value) || 0);
 
   function initializeAreaBudgetView() {
@@ -3039,6 +3046,7 @@
 
   function renderAreaBudgets() {
     if (!areaBudgetData) return;
+    areaBudgetLegendObserver?.disconnect();
     const requests = (areaBudgetData.requests || []).filter(request => String(request.status || "").trim().toLowerCase() === "approved");
     const areas = Array.isArray(areaBudgetData.areas) ? areaBudgetData.areas : [];
     document.getElementById("budgetGrid").innerHTML = areas.map(area => {
@@ -3083,8 +3091,11 @@
       const total = parts.reduce((sum, part) => sum + part.value, 0);
       const legend = parts.map(part => `<div class="budget-legend-row${part.pending ? " pending" : ""}"><span class="budget-swatch" style="background:${part.color || (part.remaining ? "#e9e3d9" : "#1a3a5c")}"></span><div><div class="budget-legend-name">${escHtml(part.name)}</div><div class="budget-legend-sub">${total ? (100 * part.value / total).toFixed(1) : "0.0"}% of ${areaBudgetMoney(total)}</div></div><div class="budget-legend-value">${areaBudgetMoney(part.value)}</div></div>`).join("") || '<div class="budget-notice">No approved requests or budget recorded yet.</div>';
       const editButton = canEditAreaBudgets() ? `<button class="budget-edit-btn" type="button" data-edit-area-budget="${escHtml(area)}">✎ Edit budget</button>` : "";
-      return `<article class="budget-area-card"><div class="budget-area-head"><h3>${escHtml(area)}</h3>${editButton}</div><div class="budget-area-layout"><svg class="budget-chart" viewBox="0 0 400 400" role="img" aria-label="${escHtml(area)} budget, approved and pending project breakdown">${areaBudgetPie(parts, total)}</svg><div class="budget-legend">${legend}</div></div><div class="budget-summary${includePendingAreaBudgets ? " has-pending" : ""}"><div class="budget-metric"><small>Annual area budget</small><strong>${areaBudgetMoney(budget)}</strong></div><div class="budget-metric"><small>Approved requests</small><strong>${areaBudgetMoney(spent)}</strong></div>${includePendingAreaBudgets ? `<div class="budget-metric"><small>Pending requests</small><strong>${areaBudgetMoney(pendingTotal)}</strong></div>` : ""}<div class="budget-metric"><small>Unallocated</small><strong>${areaBudgetMoney(remaining)}</strong></div></div></article>`;
+      return `<article class="budget-area-card"><div class="budget-area-head"><h3>${escHtml(area)}</h3>${editButton}</div><div class="budget-area-layout"><svg class="budget-chart" viewBox="0 0 400 400" role="img" aria-label="${escHtml(area)} budget, approved and pending project breakdown">${areaBudgetPie(parts, total)}</svg><div class="budget-legend" role="region" aria-label="Project breakdown for ${escHtml(area)}" tabindex="0">${legend}</div></div><div class="budget-summary${includePendingAreaBudgets ? " has-pending" : ""}"><div class="budget-metric"><small>Annual area budget</small><strong>${areaBudgetMoney(budget)}</strong></div><div class="budget-metric"><small>Approved requests</small><strong>${areaBudgetMoney(spent)}</strong></div>${includePendingAreaBudgets ? `<div class="budget-metric"><small>Pending requests</small><strong>${areaBudgetMoney(pendingTotal)}</strong></div>` : ""}<div class="budget-metric"><small>Unallocated</small><strong>${areaBudgetMoney(remaining)}</strong></div></div></article>`;
     }).join("");
+    if (areaBudgetLegendObserver) {
+      document.querySelectorAll("#budgetGrid .budget-chart").forEach(chart => areaBudgetLegendObserver.observe(chart));
+    }
   }
 
   function openAreaBudgetModal(area) {
