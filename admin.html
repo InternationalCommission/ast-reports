@@ -3085,7 +3085,8 @@
       const spent = approvedParts.reduce((sum, part) => sum + part.value, 0);
       const pendingTotal = pendingParts.reduce((sum, part) => sum + part.value, 0);
       const budget = Number(areaBudgetData.budgets?.[area]) || 0;
-      const remaining = Math.max(0, budget - spent);
+      const committed = spent + (includePendingAreaBudgets ? pendingTotal : 0);
+      const remaining = Math.max(0, budget - committed);
       const parts = [...approvedParts, ...pendingParts];
       if (remaining > 0 || (!parts.length && budget > 0)) parts.push({ name: "Unallocated budget", value: remaining || budget, remaining: true, color: "#e9e3d9" });
       const total = parts.reduce((sum, part) => sum + part.value, 0);
