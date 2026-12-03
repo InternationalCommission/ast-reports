@@ -3819,7 +3819,11 @@ function projectRequestAmount(item) {
 }
 async function handleGetAreaBudgets(request, env, url) {
   const auth = await parseAndValidateAzureToken(request, env);
-  if (auth.error) return corsResponse({ error: auth.error }, 401, env);
+  if (auth.error) {
+    // TEMPORARY: Diagnose Area Budgets access failures without logging credentials.
+    console.warn("[area-budgets diagnostic] authentication rejected", { reason: auth.error });
+    return corsResponse({ error: auth.error }, 401, env);
+  }
   try {
     const payload = auth.payload, roles = getUserRoles(payload, env), email = getEmailFromPayload(payload);
     const hasElevatedAccess = roles.some(role => ["SuperAdmin", "ReadWrite"].includes(role));
@@ -3834,6 +3838,22 @@ async function handleGetAreaBudgets(request, env, url) {
     // belongs to both groups. VP-only users remain limited to their mapped area.
     const canViewAllAreas = hasElevatedAccess || (!isVp && hasReadOnlyAccess);
     const canViewVpAreas = isVp && vpAreas.length > 0;
+    // TEMPORARY: This is enough to distinguish missing/overage group claims,
+    // Worker configuration drift, and an authorization-rule mismatch.
+    console.info("[area-budgets diagnostic] role evaluation", {
+      roles,
+      groupClaimsPresent: Array.isArray(payload.groups),
+      groupClaimCount: groups.length,
+      groupClaimsOverage: Boolean(payload._claim_names?.groups),
+      readWriteGroupConfigured: Boolean(env.READWRITE_GROUP_ID),
+      readWriteGroupMatched: roles.includes("ReadWrite"),
+      finalApprovalGroupMatched: isFinalApprover,
+      vpGroupMatched: isVp,
+      mappedVpAreaCount: vpAreas.length,
+      approvalRequestIdProvided: Boolean(approvalRequestId),
+      canViewAllAreas,
+      canViewVpAreas
+    });
     if (!canViewAllAreas && !canViewVpAreas && !(isFinalApprover && approvalRequestId)) {
       return corsResponse({ error: "You are not authorized to view area budgets." }, 403, env);
     }
@@ -3847,11 +3867,19 @@ async function handleGetAreaBudgets(request, env, url) {
       ? requests.find(item => String(item.id) === approvalRequestId && ["Pending Final Approval", "Approved"].includes(item.status))
       : null;
     if (!canViewAllAreas && !canViewVpAreas && !approvalCheckRequest) {
+      console.warn("[area-budgets diagnostic] request-scoped authorization rejected", {
+        finalApprovalGroupMatched: isFinalApprover,
+        approvalRequestIdProvided: Boolean(approvalRequestId),
+        approvalRequestMatched: Boolean(approvalCheckRequest),
+        canViewAllAreas,
+        canViewVpAreas
+      });
       return corsResponse({ error: "You are not authorized to view this request's area budget." }, 403, env);
     }
     const areas = canViewAllAreas
       ? Object.keys(await getAreaVpMapping(env, null))
       : (approvalCheckRequest ? [approvalCheckRequest.area] : vpAreas);
+    console.info("[area-budgets diagnostic] authorized", { areaCount: areas.length, vpScoped: !canViewAllAreas && isVp });
     const allowed = new Set(areas.map(normalizeAreaForAccess));
     const budgets = {};
     for (const entry of budgetItems) {
