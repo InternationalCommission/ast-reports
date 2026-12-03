@@ -1615,9 +1615,9 @@ function getUserRoles(payload, env) {
   const groups = payload.groups || [];
   const roles = [];
   const hasGroup = groupId => Boolean(groupId && groups.some(group => String(group).toLowerCase() === String(groupId).toLowerCase()));
-  if (hasGroup(env.SUPER_ADMIN_GROUP_ID || DEFAULT_SUPER_ADMIN_GROUP_ID)) roles.push("SuperAdmin");
-  if (hasGroup(env.READWRITE_GROUP_ID || DEFAULT_READWRITE_GROUP_ID)) roles.push("ReadWrite");
-  if (hasGroup(env.READONLY_GROUP_ID || DEFAULT_READONLY_GROUP_ID)) roles.push("ReadOnly");
+  if (hasGroup(env.SUPER_ADMIN_GROUP_ID) || hasGroup(DEFAULT_SUPER_ADMIN_GROUP_ID)) roles.push("SuperAdmin");
+  if (hasGroup(env.READWRITE_GROUP_ID) || hasGroup(DEFAULT_READWRITE_GROUP_ID)) roles.push("ReadWrite");
+  if (hasGroup(env.READONLY_GROUP_ID) || hasGroup(DEFAULT_READONLY_GROUP_ID)) roles.push("ReadOnly");
   return roles;
 }
 
@@ -3831,6 +3831,8 @@ async function handleGetAreaBudgets(request, env, url) {
     const groups = payload.groups || [];
     const hasGroup = groupId => Boolean(groupId && groups.some(group => String(group).toLowerCase() === String(groupId).toLowerCase()));
     const isFinalApprover = hasGroup(getFinalApprovalGroupId(env));
+    const configuredReadWriteGroupMatched = hasGroup(env.READWRITE_GROUP_ID);
+    const defaultReadWriteGroupMatched = hasGroup(DEFAULT_READWRITE_GROUP_ID);
     const approvalRequestId = String(url.searchParams.get("approvalRequestId") || "");
     const vpGroupId = getVpGroupId(env), isVp = hasGroup(vpGroupId);
     const vpAreas = isVp ? await getVpAreasForEmail(env, email) : [];
@@ -3846,6 +3848,8 @@ async function handleGetAreaBudgets(request, env, url) {
       groupClaimCount: groups.length,
       groupClaimsOverage: Boolean(payload._claim_names?.groups),
       readWriteGroupConfigured: Boolean(env.READWRITE_GROUP_ID),
+      configuredReadWriteGroupMatched,
+      defaultReadWriteGroupMatched,
       readWriteGroupMatched: roles.includes("ReadWrite"),
       finalApprovalGroupMatched: isFinalApprover,
       vpGroupMatched: isVp,
