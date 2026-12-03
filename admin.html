@@ -3048,18 +3048,32 @@
         ? (areaBudgetData.pendingRequests || []).filter(request => normalizeBudgetArea(request.area) === normalizeBudgetArea(area))
         : [];
       const pendingGrouped = new Map();
+      const requestsByTitle = [...areaRequests, ...pendingRequests].reduce((counts, request) => {
+        const title = request.requestTitle || "Untitled project";
+        counts.set(title, (counts.get(title) || 0) + 1);
+        return counts;
+      }, new Map());
       const groupRequest = (request, grouped, amount) => {
+        const title = request.requestTitle || "Untitled project";
         const name = areaBudgetGroupBy === "country" ? (request.country || "Unspecified country")
           : areaBudgetGroupBy === "leader" ? (request.leader1Name || "Unspecified leader")
-          : (request.requestTitle || "Untitled project");
-        grouped.set(name, (grouped.get(name) || 0) + amount);
+          : (requestsByTitle.get(title) > 1
+            ? `${title} · ${request.leader1Name || request.country || "Project"} #${request.id}`
+            : title);
+        const key = areaBudgetGroupBy === "project" ? `request:${request.id}` : name;
+        const current = grouped.get(key);
+        grouped.set(key, { name, value: (current?.value || 0) + amount });
       };
       for (const request of areaRequests) groupRequest(request, approvedGrouped, Number(request.approvedAmount) || 0);
       for (const request of pendingRequests) groupRequest(request, pendingGrouped, Number(request.requestedAmount) || 0);
-      const categoryNames = [...new Set([...approvedGrouped.keys(), ...pendingGrouped.keys()])].sort((a, b) => a.localeCompare(b));
-      const colorByName = new Map(categoryNames.map((name, index) => [name, areaBudgetColors[index % areaBudgetColors.length]]));
-      const approvedParts = [...approvedGrouped].map(([name, value]) => ({ name, value, color: colorByName.get(name) })).filter(part => part.value > 0).sort((a, b) => b.value - a.value);
-      const pendingParts = [...pendingGrouped].map(([name, value]) => ({ name: `${name} · Pending`, value, color: colorByName.get(name), pending: true })).filter(part => part.value > 0).sort((a, b) => b.value - a.value);
+      const categoryKeys = [...new Set([...approvedGrouped.keys(), ...pendingGrouped.keys()])].sort((a, b) => {
+        const first = approvedGrouped.get(a) || pendingGrouped.get(a);
+        const second = approvedGrouped.get(b) || pendingGrouped.get(b);
+        return first.name.localeCompare(second.name);
+      });
+      const colorByKey = new Map(categoryKeys.map((key, index) => [key, areaBudgetColors[index % areaBudgetColors.length]]));
+      const approvedParts = [...approvedGrouped].map(([key, entry]) => ({ ...entry, color: colorByKey.get(key) })).filter(part => part.value > 0).sort((a, b) => b.value - a.value);
+      const pendingParts = [...pendingGrouped].map(([key, entry]) => ({ name: `${entry.name} · Pending`, value: entry.value, color: colorByKey.get(key), pending: true })).filter(part => part.value > 0).sort((a, b) => b.value - a.value);
       const spent = approvedParts.reduce((sum, part) => sum + part.value, 0);
       const pendingTotal = pendingParts.reduce((sum, part) => sum + part.value, 0);
       const budget = Number(areaBudgetData.budgets?.[area]) || 0;
