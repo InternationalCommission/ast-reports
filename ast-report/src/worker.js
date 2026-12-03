@@ -3773,46 +3773,54 @@ function budgetNumber(value) {
   const parsed = Number(String(value ?? "").replace(/[,$\s]/g, ""));
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 }
-function projectRequestAmount(item) {
+function projectRequestIcAmount(item) {
   const n2n = item.n2nBudget && typeof item.n2nBudget === "object" ? item.n2nBudget : {};
   const oa = item.oaBudget && typeof item.oaBudget === "object" ? item.oaBudget : {};
   const request = item.requestData && typeof item.requestData === "object" ? item.requestData : {};
   const projectType = String(item.projectType || request.projectType || "").trim().toUpperCase();
   if (projectType === "N2N" || Object.keys(n2n).length) {
-    // Sum both funding sources from the itemized proposal so the chart uses
-    // the full project cost rather than only IC's share.
-    if (["materials", "retreatRows", "visitationRows", "discipleshipRows"].some(key => n2n[key] && typeof n2n[key] === "object")) {
-      const materialRows = Array.isArray(n2n.materials)
-        ? n2n.materials
-        : (n2n.materials && typeof n2n.materials === "object" ? Object.values(n2n.materials) : []);
+    let source = Object.keys(n2n).length ? n2n : request;
+    if (!(source.materials || source.materials_operationAndrew_amount !== undefined || source.retreatRow0Category !== undefined)) {
+      source = source.requestData || source.n2nBudget || source.data || request || source;
+    }
+    if (typeof source === "string") {
+      try { source = JSON.parse(source); } catch { source = {}; }
+    }
+
+    const materialRows = Array.isArray(source.materials)
+      ? source.materials
+      : (source.materials && typeof source.materials === "object" ? Object.values(source.materials) : []);
+    const rowKeys = ["retreatRows", "visitationRows", "discipleshipRows"];
+    const hasItemizedData = materialRows.length > 0 || rowKeys.some(key => Array.isArray(source[key]) && source[key].length > 0)
+      || Object.keys(source).some(key => /^materials_.+_ic$/i.test(key) || /^(retreat|visitation|discipleship)Row\d+IC$/i.test(key));
+    if (hasItemizedData) {
       const rows = [
         ...materialRows,
-        ...(Array.isArray(n2n.retreatRows) ? n2n.retreatRows : []),
-        ...(Array.isArray(n2n.visitationRows) ? n2n.visitationRows : []),
-        ...(Array.isArray(n2n.discipleshipRows) ? n2n.discipleshipRows : [])
+        ...(Array.isArray(source.retreatRows) ? source.retreatRows : []),
+        ...(Array.isArray(source.visitationRows) ? source.visitationRows : []),
+        ...(Array.isArray(source.discipleshipRows) ? source.discipleshipRows : [])
       ];
-      return rows.reduce((sum, row) => sum + budgetNumber(row?.churches) + budgetNumber(row?.ic), 0);
-    }
-    const pairedTotal = (source, churchKey, icKey) =>
-      source[churchKey] !== undefined && source[icKey] !== undefined
-        ? budgetNumber(source[churchKey]) + budgetNumber(source[icKey])
-        : null;
-    for (const source of [n2n, request]) {
-      const paired = pairedTotal(source, "n2nChurchesTotal", "n2nICTotal")
-        ?? pairedTotal(source, "n2nChurchFunding", "n2nIcFunding");
-      if (paired !== null) return paired;
-    }
-    for (const source of [n2n, request]) {
-      for (const key of ["n2nFundingTotal", "grandTotal", "totalProjectBudget", "projectBudget", "totalBudget", "total", "Total"]) {
-        if (source[key] !== undefined && source[key] !== "") return budgetNumber(source[key]);
+      let totalIc = rows.reduce((sum, row) => sum + budgetNumber(row?.ic), 0);
+      for (const [key, value] of Object.entries(source)) {
+        if (/^materials_.+_ic$/i.test(key)) totalIc += budgetNumber(value);
+        const rowMatch = key.match(/^(retreat|visitation|discipleship)Row\d+IC$/i);
+        if (rowMatch) totalIc += budgetNumber(value);
       }
+      return totalIc;
     }
+
+    for (const key of ["n2nICTotal", "n2nIcFunding", "totalIc", "icTotal"]) {
+      if (source[key] !== undefined && source[key] !== "") return budgetNumber(source[key]);
+    }
+    // Legacy N2N requests stored these amounts as IC-funded costs only.
+    return ["n2nTravel", "n2nMaterials", "n2nVenue", "n2nFood"]
+      .reduce((sum, key) => sum + budgetNumber(source[key]), 0);
   }
   const oaSource = Object.keys(oa).length ? oa : request;
   if (["oaAndrew", "oaLaunch", "oaResults"].some(key => oaSource[key] !== undefined)) {
     return budgetNumber(oaSource.oaAndrew) + budgetNumber(oaSource.oaLaunch) + budgetNumber(oaSource.oaResults);
   }
-  for (const key of ["total", "oaTotal", "totalBudget", "TotalBudget"]) {
+  for (const key of ["oaTotal", "total"]) {
     if (oaSource[key] !== undefined && oaSource[key] !== "") return budgetNumber(oaSource[key]);
   }
   return 0;
@@ -3893,12 +3901,12 @@ async function handleGetAreaBudgets(request, env, url) {
     const approved = requests.filter(item => item.status === "Approved" && allowed.has(normalizeAreaForAccess(item.area)));
     // The selected year selects the annual area budget. Include every currently
     // approved request because the report compares today's approvals to that budget.
-    const results = approved.map(item => ({ ...item, approvedAmount: projectRequestAmount(item) }));
+    const results = approved.map(item => ({ ...item, approvedAmount: projectRequestIcAmount(item) }));
     const pendingStatuses = new Set(["Pending", "Pending Final Approval"]);
     const pendingRequests = url.searchParams.get("includePending") === "true"
       ? requests
         .filter(item => pendingStatuses.has(item.status) && allowed.has(normalizeAreaForAccess(item.area)))
-        .map(item => ({ ...item, requestedAmount: projectRequestAmount(item) }))
+        .map(item => ({ ...item, requestedAmount: projectRequestIcAmount(item) }))
       : [];
     return corsResponse({ year, areas, budgets, requests: results, pendingRequests, isVp: !canViewAllAreas && isVp, userArea: !canViewAllAreas && isVp ? areas[0] : null, roles }, 200, env);
   } catch (err) {
