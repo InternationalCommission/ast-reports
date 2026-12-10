@@ -1190,6 +1190,7 @@
 
   // ── Role helpers ────────────────────────────────────────────────────────────
   let simulatedUser = null; // null = use actual user, otherwise simulate this user email
+  let reportEditableAreas = null; // null = unrestricted (SuperAdmin/ReadWrite), array = VP-scoped areas
 
   function getUserRoles() {
     const idToken = currentAccount?.idTokenClaims || {};
@@ -1206,8 +1207,15 @@
     return getUserRoles().includes(role);
   }
 
-  function canEdit() {
-    return hasRole("SuperAdmin") || hasRole("ReadWrite") || hasRole("VP");
+  function canEdit(report) {
+    if (hasRole("SuperAdmin") || hasRole("ReadWrite")) return true;
+    if (!hasRole("VP")) return false;
+    if (Array.isArray(reportEditableAreas)) {
+      if (!report?.area) return false;
+      const reportArea = normalizeBudgetArea(report.area);
+      return reportEditableAreas.some(area => normalizeBudgetArea(area) === reportArea);
+    }
+    return true;
   }
 
   function canRecycle() {
@@ -2089,7 +2097,7 @@
   let initialLoadComplete = false;
   async function loadReports() {
     if (!currentAccount || loading) return;
-    loading = true; allReports = []; nextLink = null; initialLoadComplete = false;
+    loading = true; allReports = []; nextLink = null; initialLoadComplete = false; reportEditableAreas = null;
     document.getElementById("reportList").innerHTML =
       `<div class="loading-state"><div class="spinner-lg"></div><span>Loading…</span></div>`;
     document.getElementById("loadMoreBtn").disabled = true;
@@ -2171,11 +2179,16 @@
 
       allReports = [...allReports, ...(data.items || [])];
       nextLink   = data.nextLink || null;
+      if (data.editableAreas !== undefined) reportEditableAreas = data.editableAreas;
       document.getElementById("loadMoreBtn").disabled = !nextLink;
       
       // Show simulation indicator if active
       if (data.simulated) {
-        const areaInfo = data.restrictedArea ? ` (area: ${data.restrictedArea})` : " (no access)";
+        const areaInfo = data.restricted
+          ? " (no access)"
+          : data.restrictedArea
+            ? ` (area: ${data.restrictedArea})`
+            : " (all areas)";
         showToast(`Simulating ${data.simulated}${areaInfo}`, false);
         const sidebarTitle = document.getElementById("sidebarTitle");
         if (sidebarTitle) sidebarTitle.textContent = `Reports (${data.simulated.split("@")[0]})`;
@@ -2485,7 +2498,7 @@
           ${isSuperAdmin ? `<button type="button" onclick="openManageShareLinksModal('${r.id}')" style="background:rgba(42,107,60,.3);border:1px solid rgba(42,107,60,.5);color:#fff;padding:6px 14px;border-radius:3px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s;">
             🔑 Manage Links
           </button>` : ""}
-          ${canEdit() ? `<button type="button" onclick="openEditForm('${r.id}')" style="background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);color:#fff;padding:6px 14px;border-radius:3px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s;">
+          ${canEdit(r) ? `<button type="button" onclick="openEditForm('${r.id}')" style="background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);color:#fff;padding:6px 14px;border-radius:3px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s;">
             ✏️ Edit Report
           </button>` : ""}
           ${canRecycle() ? `<button type="button" onclick="recycleReport('${r.id}')" style="background:rgba(155,35,53,.3);border:1px solid rgba(155,35,53,.5);color:#fff;padding:6px 14px;border-radius:3px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;transition:background .15s;" title="Move to Recycle Bin">

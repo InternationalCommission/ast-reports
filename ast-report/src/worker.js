@@ -753,10 +753,11 @@ async function getReportAccessForPayload(env, payload, report) {
   const isElevatedAdmin = roles.includes("SuperAdmin") || roles.includes("ReadWrite");
   if (isElevatedAdmin) return { canView: true, canEdit: true, roles, restrictedArea: null, restrictedAreas: [] };
 
+  const hasReadOnly = roles.includes("ReadOnly");
   const groups = payload.groups || [];
   const vpGroupId = getVpGroupId(env);
-  const isVp = Boolean(vpGroupId && groups.includes(vpGroupId));
-  if (!isVp) return { canView: roles.includes("ReadOnly"), canEdit: false, roles, restrictedArea: null, restrictedAreas: [] };
+  const isVp = Boolean(vpGroupId && groups.some(group => String(group).toLowerCase() === String(vpGroupId).toLowerCase()));
+  if (!isVp) return { canView: hasReadOnly, canEdit: false, roles, restrictedArea: null, restrictedAreas: [] };
 
   const userEmail = getEmailFromPayload(payload);
   const vpAreas = await getVpAreasForEmail(env, userEmail);
@@ -764,7 +765,13 @@ async function getReportAccessForPayload(env, payload, report) {
   const normalizedAllowedAreas = vpAreas.map(normalizeAreaForAccess);
   const canAccessArea = Boolean(reportArea && normalizedAllowedAreas.includes(reportArea));
   const primaryArea = vpAreas.length > 0 ? vpAreas[0] : null;
-  return { canView: canAccessArea, canEdit: canAccessArea, roles, restrictedArea: primaryArea, restrictedAreas: vpAreas };
+  return {
+    canView: hasReadOnly || canAccessArea,
+    canEdit: canAccessArea,
+    roles,
+    restrictedArea: hasReadOnly ? null : primaryArea,
+    restrictedAreas: hasReadOnly ? [] : vpAreas,
+  };
 }
 
 async function isUserAdmin(request, env, verifiedPayload = null) {
@@ -781,7 +788,7 @@ async function isVpFromGroup(request, env, verifiedPayload = null) {
   const payload = verifiedPayload || (await parseAndValidateAzureToken(request, env)).payload;
   if (!payload) return false;
   const groups = payload.groups || [];
-  return groups.includes(vpGroupId);
+  return groups.some(group => String(group).toLowerCase() === String(vpGroupId).toLowerCase());
 }
 
 async function handleSubmit(request, env) {
@@ -916,34 +923,33 @@ async function handleGetReports(request, env, url) {
     const vpAreas = isVp && userEmail ? await getVpAreasForEmail(env, userEmail) : (isSimulating ? await getVpAreasForEmail(env, userEmail) : []);
     const vpArea = vpAreas.length > 0 ? vpAreas[0] : null;
 
+    const activeRoles = isSimulating ? simulatedRoles : getUserRoles(tokenValidation.payload, env);
     // Check if user has admin role (SuperAdmin, ReadWrite, ReadOnly all have access)
-    const isAdmin = isSimulating ? simulatedRoles.length > 0 : await isUserAdmin(request, env, tokenValidation.payload);
+    const isAdmin = activeRoles.length > 0;
+    // VPs are restricted to their area unless they also belong to ReadOnly, ReadWrite, or SuperAdmin.
+    const hasUnrestrictedReadAccess = activeRoles.some(role => ["SuperAdmin", "ReadWrite", "ReadOnly"].includes(role));
+    const hasElevatedAdminAccess = activeRoles.some(role => ["SuperAdmin", "ReadWrite"].includes(role));
 
-    // VP in group but not on VP list = no access
-    if (!isSimulating && isVp && vpAreas.length === 0 && !isAdmin) {
+    // VP in group but not on VP list = no access (unless they have ReadOnly, ReadWrite, or SuperAdmin)
+    if (!isSimulating && isVp && vpAreas.length === 0 && !hasUnrestrictedReadAccess) {
       console.log(`[handleGetReports] VP ${userEmail} not found in VP list - no access`);
       return corsResponse({ items: [], nextLink: null, restricted: true, message: "No reports available for your account." }, 200, env);
     }
 
-    // If simulating a non-VP user, return no access
+    // If simulating a non-VP user without admin roles, return no access
     if (isSimulating && vpAreas.length === 0 && !isAdmin) {
       console.log(`[handleGetReports] Simulated user ${userEmail} not in VP list - no access`);
       return corsResponse({ items: [], nextLink: null, restricted: true, simulated: userEmail, message: "No reports available for this user." }, 200, env);
     }
 
-    // VPs are restricted to their area unless they also have elevated admin access.
-    const hasElevatedAdminAccess = isSimulating
-      ? simulatedRoles.includes("SuperAdmin") || simulatedRoles.includes("ReadWrite")
-      : getUserRoles(tokenValidation.payload, env).some(role => role === "SuperAdmin" || role === "ReadWrite");
-
-    if (isVp && vpAreas.length === 0 && !hasElevatedAdminAccess) {
+    if (isVp && vpAreas.length === 0 && !hasUnrestrictedReadAccess) {
       console.log(`[handleGetReports] VP ${userEmail} not found in VP list - no access`);
       return corsResponse({ items: [], nextLink: null, restricted: true, message: "No reports available for your account." }, 200, env);
     }
 
     let area = url.searchParams.get("area") || null;
     let allowedFilterAreas = [];
-    if (isVp && !hasElevatedAdminAccess) {
+    if (isVp && !hasUnrestrictedReadAccess) {
       if (area) {
         const normalizedReqArea = normalizeAreaForAccess(area);
         const matchingArea = vpAreas.find(a => normalizeAreaForAccess(a) === normalizedReqArea);
@@ -1091,8 +1097,9 @@ async function handleGetReports(request, env, url) {
       items, 
       nextLink: workerNextLink,
       simulated: isSimulating ? userEmail : null,
-      restrictedArea: isVp && vpAreas.length > 0 && !hasElevatedAdminAccess ? vpAreas.join(", ") : null,
-      restrictedAreas: isVp && vpAreas.length > 0 && !hasElevatedAdminAccess ? vpAreas : null,
+      restrictedArea: isVp && vpAreas.length > 0 && !hasUnrestrictedReadAccess ? vpAreas.join(", ") : null,
+      restrictedAreas: isVp && vpAreas.length > 0 && !hasUnrestrictedReadAccess ? vpAreas : null,
+      editableAreas: hasElevatedAdminAccess ? null : (isVp ? vpAreas : []),
     }, 200, env);
   } catch (err) {
     console.error("GetReports error:", err);
@@ -3896,9 +3903,9 @@ async function handleGetAreaBudgets(request, env, url) {
     const approvalRequestId = String(url.searchParams.get("approvalRequestId") || "");
     const vpGroupId = getVpGroupId(env), isVp = hasGroup(vpGroupId);
     const vpAreas = isVp ? await getVpAreasForEmail(env, email) : [];
-    // ReadWrite/SuperAdmin access takes precedence over VP scoping when a user
-    // belongs to both groups. VP-only users remain limited to their mapped area.
-    const canViewAllAreas = hasElevatedAccess || (!isVp && hasReadOnlyAccess);
+    // ReadOnly, ReadWrite, and SuperAdmin access takes precedence over VP scoping
+    // when a user belongs to both groups. VP-only users remain limited to their mapped area.
+    const canViewAllAreas = hasElevatedAccess || hasReadOnlyAccess;
     const canViewVpAreas = isVp && vpAreas.length > 0;
     // TEMPORARY: This is enough to distinguish missing/overage group claims,
     // Worker configuration drift, and an authorization-rule mismatch.
