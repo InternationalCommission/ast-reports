@@ -1,5 +1,5 @@
 {
-  "name": "ast-report",
+  "name": "ast-reports-pentest",
   "main": "src/worker.js",
   "workers_dev": true,
   "preview_urls": false,
@@ -7,7 +7,7 @@
   "kv_namespaces": [
     {
       "binding": "SHARE_LINKS",
-      "id": "5de65ce16f1d44b2b050c1d2d23c58fb"
+      "id": "b2c599db4285495f9a880710b0e38211"
     }
   ],
   "observability": {
