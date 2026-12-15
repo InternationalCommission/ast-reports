@@ -74,7 +74,11 @@ for (const [role, expectedGroup] of accounts) {
 }
 console.log('\nAll six identities verified. Running existing read-only authorization tests.');
 console.log('Note: the current suite exercises only pt-none and pt-vp; the other roles are verified but not yet covered by assertions.');
-const child = spawn(process.execPath, ['--test', resolve('security-tests/authorization.test.mjs')], {
+const child = spawn(process.execPath, [
+  '--test',
+  resolve('security-tests/authorization.test.mjs'),
+  resolve('security-tests/finalapproval-diagnostic.mjs')
+], {
   stdio: 'inherit', shell: false, env: { ...process.env, ...tokens },
 });
 child.on('error', error => { console.error(`Test launch failed: ${error.message}`); process.exitCode = 2; });

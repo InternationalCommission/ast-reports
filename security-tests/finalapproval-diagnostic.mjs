@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // Read-only F-04 diagnostic; do not print tokens, report data, or signed URLs.
-const BASE = 'https://<scrubbed-url-domain>';
+const BASE = 'https://ast-reports-pentest.littleredatom.workers.dev';
 test('F-04 diagnostic: FinalApproval report list versus detail access', async () => {
   const token = process.env.PT_FINAL_ACCESS_TOKEN;
   if (!token) throw new Error('Missing PT_FINAL_ACCESS_TOKEN; use local authentication helper');

@@ -13,3 +13,4 @@ local.settings.json
 # Local-only penetration-test authentication helpers
 /run-sandbox-tests.mjs
 /run-sandbox-tests-session.mjs
+run-sandbox-tests.mjs
