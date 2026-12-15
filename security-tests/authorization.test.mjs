@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // Read-only sandbox regression tests. Supply short-lived access tokens via environment only.
-const BASE = 'https://<scrubbed-url-domain>';
+const BASE = 'https://ast-reports-pentest.littleredatom.workers.dev';
 const TOKENS = {
   none: process.env.PT_NONE_ACCESS_TOKEN,
   vp: process.env.PT_VP_ACCESS_TOKEN,
