@@ -24,7 +24,12 @@
     "ALLOWED_ORIGIN": "https://nctrip.wascomb.com",
     "TEST_MODE": "true",
     "ENABLE_TEST_ENDPOINTS": "false",
-    "SHARE_ORIGIN": "https://nctrip.wascomb.com/ast-reports-pentest"
+    "SHARE_ORIGIN": "https://nctrip.wascomb.com/ast-reports-pentest",
+    "SUPER_ADMIN_GROUP_ID": "65dac612-e715-4e05-bf12-14acb8588455",
+    "READWRITE_GROUP_ID": "c2cc3e12-4c02-4410-81cc-9cad52f6b4f3",
+    "READONLY_GROUP_ID": "fa7ae3e8-a530-47db-a46e-409c1a0017a4",
+    "VP_GROUP_ID": "94d94c1f-c1fc-41e8-9773-c118d0f6cd08",
+    "FINAL_APPROVAL_GROUP_ID": "689956b2-c21a-4650-85b1-b827a5eac565"
   },
   "observability": {
     "enabled": true,
