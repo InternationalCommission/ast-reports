@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // Read-only tests against the fixed sandbox Worker. Never print tokens or report contents.
-const BASE = 'https://<scrubbed-url-domain>';
+const BASE = 'https://ast-reports-pentest.littleredatom.workers.dev';
 const TARGET = 'pt-none@international260.onmicrosoft.com';
 const roles = ['none', 'readonly', 'readwrite', 'vp', 'final', 'super'];
 
