@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 // F-05 follow-up: read-only sandbox-only cross-role simulation tests.
 // No credentials, report content, signed URLs or raw tokens are logged.
-const BASE = 'https://<scrubbed-url-domain>';
+const BASE = 'https://ast-reports-pentest.littleredatom.workers.dev';
 const TARGETS = [
   ['super', 'pt-super@international260.onmicrosoft.com'],
   ['vp', 'pt-vp@international260.onmicrosoft.com'],
