@@ -1,5 +1,5 @@
 {
-  "name": "ast-report",
+  "name": "ast-reports-pentest",
   "main": "src/worker.js",
   "workers_dev": true,
   "preview_urls": false,
@@ -7,9 +7,30 @@
   "kv_namespaces": [
     {
       "binding": "SHARE_LINKS",
-      "id": "5de65ce16f1d44b2b050c1d2d23c58fb"
+      "id": "b2c599db4285495f9a880710b0e38211"
     }
   ],
+  // Non-secret configuration. Secrets (AZURE_CLIENT_SECRET, EDIT_TOKEN_SECRET)
+  // are set in Cloudflare and must never be added here.
+  "vars": {
+    "AZURE_TENANT_ID": "3e34eb62-b83a-4aa8-8ba8-d0959d15e612",
+    "AZURE_CLIENT_ID": "f697d210-09e3-4528-9fab-30db97a09e50",
+    "ADMIN_CLIENT_ID": "5a417fa7-86ce-4fe7-acc8-e3980336c556",
+    "SHAREPOINT_SITE_URL": "https://international260.sharepoint.com/sites/ASTReportsSandbox",
+    "SHAREPOINT_LIST_NAME": "IC Project Reports",
+    "PROJECT_REQUESTS_LIST_NAME": "AST Project Requests",
+    "AREA_BUDGETS_LIST_NAME": "AST Area Budgets",
+    "SHAREPOINT_FOLDER_PATH": "/sites/ASTReportsSandbox/Shared Documents/IC Report Photos",
+    "ALLOWED_ORIGIN": "https://nctrip.wascomb.com",
+    "TEST_MODE": "true",
+    "ENABLE_TEST_ENDPOINTS": "false",
+    "SHARE_ORIGIN": "https://nctrip.wascomb.com/ast-reports-pentest",
+    "SUPER_ADMIN_GROUP_ID": "65dac612-e715-4e05-bf12-14acb8588455",
+    "READWRITE_GROUP_ID": "c2cc3e12-4c02-4410-81cc-9cad52f6b4f3",
+    "READONLY_GROUP_ID": "fa7ae3e8-a530-47db-a46e-409c1a0017a4",
+    "VP_GROUP_ID": "94d94c1f-c1fc-41e8-9773-c118d0f6cd08",
+    "FINAL_APPROVAL_GROUP_ID": "689956b2-c21a-4650-85b1-b827a5eac565"
+  },
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,

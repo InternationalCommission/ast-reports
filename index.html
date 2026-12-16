@@ -207,7 +207,7 @@
   <script src="https://alcdn.msauth.net/browser/2.24.0/js/msal-browser.min.js"></script>
   <script>
     // ── MSAL Config (from admin.html) ──────────────────────────────────────
-    const ADMIN_CLIENT_ID = "66d5787b-f69b-468a-af0b-6791dee76928";
+    const ADMIN_CLIENT_ID = "5a417fa7-86ce-4fe7-acc8-e3980336c556";
     const TENANT_ID = "3e34eb62-b83a-4aa8-8ba8-d0959d15e612";
     const API_SCOPE = `api://${ADMIN_CLIENT_ID}/Reports.Read`;
 
@@ -215,7 +215,7 @@
       auth: {
         clientId: ADMIN_CLIENT_ID,
         authority: `https://login.microsoftonline.com/${TENANT_ID}`,
-        redirectUri: window.location.origin + "/admin.html",
+        redirectUri: new URL("admin.html", window.location.href).href,
       },
       cache: {
         cacheLocation: "sessionStorage",
