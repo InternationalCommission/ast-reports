@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 // F-05 diagnostic only: GET requests to the fixed sandbox Worker.
 // Uses short-lived tokens already supplied by the local in-memory test session.
 // Never print tokens, response bodies, report IDs, or signed URLs.
-const BASE = 'https://<scrubbed-url-domain>';
+const BASE = 'https://ast-reports-pentest.littleredatom.workers.dev';
 const SUPER = 'pt-super@international260.onmicrosoft.com';
 const VP = 'pt-vp@international260.onmicrosoft.com';
 
