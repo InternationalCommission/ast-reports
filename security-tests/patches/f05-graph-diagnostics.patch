@@ -1,0 +1,51 @@
+--- a/ast-report/src/worker.js
++++ b/ast-report/src/worker.js
+@@
+     let simulatedRoles = [];
+     let simulatedVpGroup = false;
++    const f05Diagnostics = env.F05_DIAGNOSTICS_ENABLED === "true";
++    let f05Resolution = { userResolved: null, membershipLookupSucceeded: null, groupCount: null, hasNextPage: null, lookupFailed: false };
+@@
+-        const simulatedGroupIds = await getUserGroupIdsByEmail(env, token, userEmail);
++        const simulatedGroupIds = await getUserGroupIdsByEmail(env, token, userEmail, f05Diagnostics ? f05Resolution : null);
+         simulatedRoles = getUserRoles({ groups: simulatedGroupIds }, env);
+         simulatedVpGroup = Boolean(getVpGroupId(env) && simulatedGroupIds.includes(getVpGroupId(env)));
+         console.log(`[handleGetReports] Simulated user roles: ${simulatedRoles.join(", ")}`);
+       } catch (err) {
++        f05Resolution.lookupFailed = true;
+         console.warn(`[handleGetReports] Failed to load simulated user groups for ${userEmail}: ${err.message}`);
+       }
+@@
+     const vpAreas = isVp && userEmail ? await getVpAreasForEmail(env, userEmail) : (isSimulating ? await getVpAreasForEmail(env, userEmail) : []);
++    if (f05Diagnostics && isSimulating) {
++      console.info("[F-05 sanitized Graph resolution]", {
++        userResolved: f05Resolution.userResolved,
++        membershipLookupSucceeded: f05Resolution.membershipLookupSucceeded,
++        lookupFailed: f05Resolution.lookupFailed,
++        groupCount: f05Resolution.groupCount,
++        hasNextPage: f05Resolution.hasNextPage,
++        superAdminMatched: simulatedRoles.includes("SuperAdmin"),
++        readWriteMatched: simulatedRoles.includes("ReadWrite"),
++        readOnlyMatched: simulatedRoles.includes("ReadOnly"),
++        vpMatched: simulatedVpGroup,
++        mappedAreaCount: vpAreas.length,
++        effectiveRoleCount: simulatedRoles.length,
++        noAccessBranchExpected: vpAreas.length === 0 && simulatedRoles.length === 0
++      });
++    }
+@@
+-async function getUserGroupIdsByEmail(env, token, email) {
++async function getUserGroupIdsByEmail(env, token, email, diagnostic = null) {
+   const userId = await getGraphUserIdByEmail(token, email);
++  if (diagnostic) diagnostic.userResolved = Boolean(userId);
+   if (!userId) return [];
+@@
+   const groupResponse = await graphFetch(`https://<scrubbed-url-domain>/v1.0/users/$%7BencodeURIComponent(userId)}/transitiveMemberOf?$select=id`, { headers });
+   const ids = Array.isArray(groupResponse.value) ? groupResponse.value.map((item) => item.id).filter(Boolean) : [];
++  if (diagnostic) {
++    diagnostic.membershipLookupSucceeded = true;
++    diagnostic.groupCount = ids.length;
++    diagnostic.hasNextPage = Boolean(groupResponse["@odata.nextLink"]);
++  }
+   return ids;
+ }
